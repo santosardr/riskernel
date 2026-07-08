@@ -369,6 +369,7 @@ class SemanticStoppingCriteria(StoppingCriteria):
 
     def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor, **kwargs) -> bool:
         if self.stop_triggered: return True
+        if self.threshold < 0: return False
         
         # Get last token
         last_token = input_ids[0, -1].item()
