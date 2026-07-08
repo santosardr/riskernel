@@ -70,7 +70,8 @@ To run a single query against long documents and exit immediately:
 ```bash
 PYTHONPATH=code/scripts python code/scripts/inference_ris_v3.py \
   --model_class qwen2 \
-  --window 32768 \
+  --window 31744 \
+  --chat_buffer 1024 \
   --context_files data/genppi.txt \
   --prompt "What is the role of Random Forest in GenPPi?"
 ```
@@ -79,18 +80,29 @@ You can also read the prompt query from a text file:
 ```bash
 PYTHONPATH=code/scripts python code/scripts/inference_ris_v3.py \
   --model_class qwen2 \
-  --window 32768 \
+  --window 31744 \
+  --chat_buffer 1024 \
   --context_files data/genppi.txt \
   --prompt_file data/prompt.txt
 ```
 
 #### Interactive Chat Mode
-To start a multi-turn chat session inside your terminal:
+To start a multi-turn chat session inside your terminal, ensure that the total capacity (window + chat_buffer) does not exceed the native 32,768 token ceiling:
 
+**Option A (Custom chat buffer, maximizing document window):**
 ```bash
 PYTHONPATH=code/scripts python code/scripts/inference_ris_v3.py \
   --model_class qwen2 \
-  --window 32768 \
+  --window 30000 \
+  --chat_buffer 2768 \
+  --context_files data/genppi.txt
+```
+
+**Option B (Default chat buffer of 8192, reducing window to compensate):**
+```bash
+PYTHONPATH=code/scripts python code/scripts/inference_ris_v3.py \
+  --model_class qwen2 \
+  --window 24576 \
   --context_files data/genppi.txt
 ```
 
@@ -101,7 +113,11 @@ PYTHONPATH=code/scripts python code/scripts/inference_ris_v3.py \
 To help researchers and engineers understand the performance characteristics and resource footprint of this prototype:
 
 ### Performance & Hardware Footprint (Qwen2-1.5B-Instruct in float32)
-*   **RAM Requirements**: ~100GB+ RAM is required for stable 65,536 token inference sessions.
+*   **RAM Requirements**: ~100GB+ RAM is required for stable 65,536 token inference sessions in `float32`.
+*   **Total Capacity Calculation**: The actual context size loaded is the sum of `--window` (context files) + `--chat_buffer` (default: `8192` tokens). 
+    > [!WARNING]
+    > Passing `--window 32768` with the default `--chat_buffer` will instantiate a model capacity of **40,960 tokens** (triggering RoPE scaling and requiring high memory allocations). If you wish to stay within Qwen2's native 32,768 token limit, you must adjust the arguments (e.g., `--window 30000 --chat_buffer 2768`).
+*   **Memory Optimization (`bfloat16`)**: On consumer hardware (such as 16GB workstations), run with `--dtype bfloat16` to halve model weights and attention cache allocation, drastically lowering peak memory requirements.
 *   **Prefill**: ~50 minutes for 65k tokens (one-time cost, cached thereafter).
 *   **Generation**: ~5 seconds per token.
 *   **GPU Note**: CUDA support is experimental. Running on GPU will drastically reduce prefill/generation times but requires high VRAM.
