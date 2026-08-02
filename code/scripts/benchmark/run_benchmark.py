@@ -126,6 +126,8 @@ def main():
     parser.add_argument("--smoke_test", action="store_true", help="Run quick baseline+4k sweep with first few Qs")
     parser.add_argument("--rope_type", type=str, default="linear", help="Type of RoPE scaling (linear or yarn)")
     parser.add_argument("--threads", type=int, default=None, help="Number of CPU threads to use")
+    parser.add_argument("--device", type=str, default="cpu", help="Torch device: cpu (default) or cuda. CUDA covers ROCm/HIP builds.")
+    parser.add_argument("--dtype", type=str, default="float32", help="Precision. float16 is usually required to fit a GPU's VRAM.")
     parser.add_argument("--ris_mode", type=str, default="stochastic", choices=["stochastic", "structural"], help="RIS geometry mode")
     parser.add_argument("--b_max", type=int, default=2048, help="Max block size for structural RIS mode. Use int(seq_len * max_density) to control the density ceiling.")
     
@@ -262,7 +264,7 @@ def main():
                         
                     model, tokenizer, _ = load_ris_model(
                         max_length=w if w > 0 else 32768,
-                        selected_dtype="float32",
+                        selected_dtype=args.dtype,
                         model_class=m,
                         density=d if w > 0 else 1.0, # Baseline gets dense attention
                         apply_rope=True, # Always apply ROPE to handle potential question length overflows
@@ -272,7 +274,8 @@ def main():
                         ris_mode=args.ris_mode,
                         b_max=args.b_max,
                         bypass_generation_map=True,
-                        disable_ris=(w == 0)
+                        disable_ris=(w == 0),
+                        device=args.device
                     )
                     current_loaded_model = model
                     current_tokenizer = tokenizer
