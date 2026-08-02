@@ -32,6 +32,7 @@ os.environ["TOKENIZERS_PARALLELISM"] = "false"
 # BASE_DIR and environment detection
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 RISKERNEL_ROOT = os.path.dirname(BASE_DIR)
+REPO_ROOT = os.path.dirname(RISKERNEL_ROOT)
 
 # BASE CONFIGURATION
 TINYLLAMA_BASE_DIR = os.path.join(RISKERNEL_ROOT, "models")
@@ -46,7 +47,8 @@ if IS_CO:
     TRAINING_MODELS_DIR = "/data/models"
     ARTICLES_DIR = "/data/articles" if os.path.exists("/data/articles") else "/data"
 else:
-    ARTICLES_DIR = os.path.join(BASE_DIR, "data")
+    # The corpus ships at the repository root, not beside the scripts.
+    ARTICLES_DIR = os.path.join(REPO_ROOT, "data")
 
 
 

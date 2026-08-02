@@ -46,7 +46,9 @@ def _precompute_ris_structures(seq_len, n_seeds=1, density=0.01, w_local=1024, w
         num_stochastic = num_global
     
     # RAM Impact Estimation (Index Vector + Mask + Graph + Weights/KV)
-    est_static_gb = 34.2 # Model (6.2GB) + KV-Cache float32 65k (28.0GB)
+    # Model weights are fixed; the KV cache grows with the window, so scale it from the same
+    # 65k float32 anchor the constant 34.2 was built on (6.2GB model + 28.0GB KV).
+    est_static_gb = 6.2 + 28.0 * (seq_len / 65536)
     total_w_compact = w_global + num_stochastic + 1
     est_idx_gb = (seq_len * n_seeds * total_w_compact * 5) / 1e9 # Index(4) + Valid(1)
     est_mask_gb = (seq_len * seq_len) / 1e9 if device == 'cpu' else 1.0
