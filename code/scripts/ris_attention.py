@@ -279,7 +279,8 @@ def ris_core_attention_logic(module, query, key, value, attention_mask, scaling)
         row_idx = kv_seq_len - 1
         if _ACTIVE_INDEX_MAP is None:
             # Fallback decoding when generation map is bypassed: local sliding window attention
-            win = min(kv_seq_len, local_window)
+            loc_win = getattr(module, 'local_window', 1024)
+            win = min(kv_seq_len, loc_win)
             valid_indices = torch.arange(kv_seq_len - win, kv_seq_len, device=query.device)
             key_sel = key[:, :, valid_indices, :]
             val_sel = value[:, :, valid_indices, :]
