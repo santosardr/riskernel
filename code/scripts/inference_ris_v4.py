@@ -1520,7 +1520,7 @@ def main():
     torch.manual_seed(args.seed)
 
     model, tokenizer, active_version = load_ris_model(
-        max_length=total_capacity, 
+        max_length=args.window, 
         selected_dtype=args.dtype, 
         model_class=args.model_class, 
         density=args.density, 

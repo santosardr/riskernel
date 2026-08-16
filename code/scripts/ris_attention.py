@@ -277,7 +277,7 @@ def ris_core_attention_logic(module, query, key, value, attention_mask, scaling)
     if q_len == 1:
         # [GENERATION MODE: TURBO LATENCY V9.2 - HYBRID ANCHOR]
         row_idx = kv_seq_len - 1
-        if _ACTIVE_INDEX_MAP is not None and row_idx >= _ACTIVE_INDEX_MAP.shape[0]: 
+        if row_idx >= _ACTIVE_INDEX_MAP.shape[0]: 
             row_idx = _ACTIVE_INDEX_MAP.shape[0] - 1
         
         # 1. GENERATION HYBRID ANCHOR (Static Stochastic + Dynamic Local)
@@ -286,19 +286,12 @@ def ris_core_attention_logic(module, query, key, value, attention_mask, scaling)
         if _GENERATION_STOCH_ANCHOR is not None:
             stoch_union = _GENERATION_STOCH_ANCHOR
         else:
-            if _ACTIVE_INDEX_MAP is not None and row_idx < _ACTIVE_INDEX_MAP.shape[0]:
-                stoch_indices = _ACTIVE_INDEX_MAP[row_idx] 
-                stoch_valid   = _ACTIVE_VALID_MASK[row_idx]
-                stoch_union = torch.unique(stoch_indices[stoch_valid])
-            elif _MASTER_RIS_MASK is not None:
-                # Use the prefill boolean mask; clamp both row and col to kv_seq_len
-                # so we never reference KV positions beyond the actual cache
-                safe_row = min(row_idx, _MASTER_RIS_MASK.shape[0] - 1)
-                safe_col = min(kv_seq_len, _MASTER_RIS_MASK.shape[1])
-                row_mask = _MASTER_RIS_MASK[safe_row, :safe_col]
-                stoch_union = torch.where(row_mask)[0].to(torch.int32)
-            else:
-                stoch_union = torch.arange(max(0, row_idx - _RIS_LOCAL_WINDOW), kv_seq_len, device=query.device, dtype=torch.int32)
+            # --- Computation of Stochastic Context Union (Anchor) ---
+            stoch_indices = _ACTIVE_INDEX_MAP[row_idx] 
+            stoch_valid   = _ACTIVE_VALID_MASK[row_idx]
+            
+            # Take only valid indices from the stochastic mask
+            stoch_union = torch.unique(stoch_indices[stoch_valid])
             _GENERATION_STOCH_ANCHOR = stoch_union
             
         # --- Dynamic Local Window (Crucial for model self-visibility) ---
@@ -307,14 +300,7 @@ def ris_core_attention_logic(module, query, key, value, attention_mask, scaling)
         local_range = torch.arange(local_start, kv_seq_len, device=query.device, dtype=torch.int32)
         
         # Final Fusion: Stochastic Context + Short Term Dynamic
-        step_key = (row_idx, kv_seq_len)
-        if step_key in _STEP_UNION_CACHE:
-            union_indices = _STEP_UNION_CACHE[step_key]
-        else:
-            union_indices = torch.unique(torch.cat([stoch_union, local_range]))
-            if union_indices.shape[0] == 0:
-                union_indices = torch.arange(max(0, kv_seq_len - 1), kv_seq_len, device=query.device, dtype=torch.int32)
-            _STEP_UNION_CACHE[step_key] = union_indices
+        union_indices = torch.unique(torch.cat([stoch_union, local_range]))
         
         union_len = union_indices.shape[0]
         union_indices_clamped = union_indices.clamp(min=0, max=kv_seq_len - 1).to(torch.long)
