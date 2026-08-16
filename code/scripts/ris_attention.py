@@ -320,12 +320,14 @@ def ris_core_attention_logic(module, query, key, value, attention_mask, scaling)
         if _GENERATION_STOCH_ANCHOR is not None:
             stoch_union = _GENERATION_STOCH_ANCHOR
         else:
-            # --- Computation of Stochastic Context Union (Anchor) ---
-            stoch_indices = _ACTIVE_INDEX_MAP[row_idx] 
-            stoch_valid   = _ACTIVE_VALID_MASK[row_idx]
-            
-            # Take only valid indices from the stochastic mask
-            stoch_union = torch.unique(stoch_indices[stoch_valid])
+            if _ACTIVE_INDEX_MAP is not None and row_idx < _ACTIVE_INDEX_MAP.shape[0]:
+                stoch_indices = _ACTIVE_INDEX_MAP[row_idx] 
+                stoch_valid   = _ACTIVE_VALID_MASK[row_idx]
+                stoch_union = torch.unique(stoch_indices[stoch_valid])
+            elif _MASTER_RIS_MASK is not None and row_idx < _MASTER_RIS_MASK.shape[0]:
+                stoch_union = torch.where(_MASTER_RIS_MASK[row_idx])[0].to(torch.int32)
+            else:
+                stoch_union = torch.arange(max(0, row_idx - _RIS_LOCAL_WINDOW), kv_seq_len, device=query.device, dtype=torch.int32)
             _GENERATION_STOCH_ANCHOR = stoch_union
             
         # --- Dynamic Local Window (Crucial for model self-visibility) ---
