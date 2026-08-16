@@ -1092,23 +1092,32 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
             pass
 
     if is_json:
-        print(f"\n[SYSTEM] Native JSON Batch QA Mode: Found {len(json_questions)} questions.")
+        first_item = json_questions[0] if json_questions else {}
+        is_mc = isinstance(first_item, dict) and ('options' in first_item) and (first_item['options'] is not None)
+        mode_str = "Discriminative Multiple-Choice" if is_mc else "Open-Ended Generative (e.g. SUS)"
+        print(f"\n[SYSTEM] Native JSON Batch QA Mode ({mode_str}): Found {len(json_questions)} questions.")
         all_responses = []
 
-        # --- ROOT FIX: Use official DynamicCache.crop() API to reset per question ---
-        # New Transformers API: cache.layers[i].keys / .values (no key_cache attribute).
-        # crop(-n) removes n tokens from the end of every layer in-place.
-        # We snapshot the base seq length ONCE and crop back to it before each question.
-        _base_seq_len = base_past_key_values.get_seq_length()
+        # --- Snapshot base sequence length to restore after each question ---
+        _base_seq_len = base_past_key_values.get_seq_length() if hasattr(base_past_key_values, "get_seq_length") else (base_past_key_values[0][0].shape[-2] if isinstance(base_past_key_values, (list, tuple)) and len(base_past_key_values) > 0 else base_curr_len)
 
         for q_idx, item in enumerate(json_questions, 1):
             clear_coordination_cache()
             curr_len = base_curr_len
 
             # Restore cache to base state: remove any tokens added by previous question
-            _excess = base_past_key_values.get_seq_length() - _base_seq_len
-            if _excess > 0:
-                base_past_key_values.crop(-_excess)   # negative = remove N from end (new API)
+            if hasattr(base_past_key_values, "get_seq_length"):
+                _excess = base_past_key_values.get_seq_length() - _base_seq_len
+                if _excess > 0 and hasattr(base_past_key_values, "crop"):
+                    base_past_key_values.crop(-_excess)
+                elif hasattr(base_past_key_values, "key_cache") and hasattr(base_past_key_values, "value_cache"):
+                    for layer_i in range(len(base_past_key_values.key_cache)):
+                        if base_past_key_values.key_cache[layer_i].shape[2] > _base_seq_len:
+                            base_past_key_values.key_cache[layer_i] = base_past_key_values.key_cache[layer_i][:, :, :_base_seq_len, :]
+                        if base_past_key_values.value_cache[layer_i].shape[2] > _base_seq_len:
+                            base_past_key_values.value_cache[layer_i] = base_past_key_values.value_cache[layer_i][:, :, :_base_seq_len, :]
+                    if hasattr(base_past_key_values, "_seen_tokens"):
+                        base_past_key_values._seen_tokens = _base_seq_len
             past_key_values = base_past_key_values
 
             q_str = item['question']
@@ -1392,6 +1401,7 @@ def main():
     parser.add_argument("--b_max", type=int, default=2048, help="Maximum block size for O(N) guarantee (structural mode)")
     parser.add_argument("--ris_mode", type=str, default='stochastic', choices=['stochastic', 'structural'],
                         help="RIS geometry mode: 'stochastic' (default, original) or 'structural' (clique decomposition)")
+    parser.add_argument("--bypass_gen_map", action="store_true", default=False, help="Bypass generation index map allocation to save ~3 GB RAM during evaluation.")
 
     # New prompt-specific parameters
     prompt_group = parser.add_mutually_exclusive_group()
@@ -1483,7 +1493,8 @@ def main():
         needs_graph=bool(args.save_graph),
         global_window=args.global_window,
         b_max=args.b_max,
-        ris_mode=args.ris_mode
+        ris_mode=args.ris_mode,
+        bypass_generation_map=args.bypass_gen_map
     )
     
     model.log_path = args.log_file
