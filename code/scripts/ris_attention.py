@@ -303,10 +303,10 @@ def ris_core_attention_logic(module, query, key, value, attention_mask, scaling)
                     key_sel = modeling_llama.repeat_kv(key_sel, n_rep)
                     val_sel = modeling_llama.repeat_kv(val_sel, n_rep)
             
-            attn_weights = torch.matmul(query, key_sel.transpose(-1, -2)) / (head_dim ** 0.5)
+            attn_weights = torch.matmul(query.to(target_dtype), key_sel.transpose(-1, -2)) * scaling
             attn_weights = torch.softmax(attn_weights, dim=-1, dtype=torch.float32).to(query.dtype)
             attn_output = torch.matmul(attn_weights, val_sel)
-            return attn_output, attn_weights
+            return attn_output.transpose(1, 2).contiguous().to(original_dtype), attn_weights
 
         if row_idx >= _ACTIVE_INDEX_MAP.shape[0]: 
             row_idx = _ACTIVE_INDEX_MAP.shape[0] - 1
