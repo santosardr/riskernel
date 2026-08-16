@@ -277,6 +277,18 @@ def ris_core_attention_logic(module, query, key, value, attention_mask, scaling)
     if q_len == 1:
         # [GENERATION MODE: TURBO LATENCY V9.2 - HYBRID ANCHOR]
         row_idx = kv_seq_len - 1
+        if _ACTIVE_INDEX_MAP is None:
+            # Fallback decoding when generation map is bypassed: local sliding window attention
+            win = min(kv_seq_len, local_window)
+            valid_indices = torch.arange(kv_seq_len - win, kv_seq_len, device=query.device)
+            key_sel = key[:, :, valid_indices, :]
+            val_sel = value[:, :, valid_indices, :]
+            
+            attn_weights = torch.matmul(query, key_sel.transpose(-1, -2)) / (head_dim ** 0.5)
+            attn_weights = torch.softmax(attn_weights, dim=-1, dtype=torch.float32).to(query.dtype)
+            attn_output = torch.matmul(attn_weights, val_sel)
+            return attn_output, attn_weights
+
         if row_idx >= _ACTIVE_INDEX_MAP.shape[0]: 
             row_idx = _ACTIVE_INDEX_MAP.shape[0] - 1
         
