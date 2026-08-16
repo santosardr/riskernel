@@ -1,13 +1,14 @@
 # RIS-Kernel: A Model-Agnostic Architecture for Long-Context LLM Inference via Sparse Attention
 
+[![arXiv](https://img.shields.io/badge/arXiv-2607.21927-b31b1b.svg)](https://arxiv.org/abs/2607.21927)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20476759.svg)](https://doi.org/10.5281/zenodo.20476759)
 [![Code Ocean](https://img.shields.io/badge/Code%20Ocean-Capsule-blue)](https://doi.org/10.24433/CO.0351350.v1)
 [![Release](https://img.shields.io/badge/Release-V4.0-green)](RELEASE_NOTES_V4.md)
 
 > [!NOTE]
-> **RIS-Kernel** is the concrete systems-level implementation and continuation of the original **RIS (Reduced Interaction Sampling)** framework. While theoretical foundations, mathematical proofs, and initial simulations are established in the [RIS Repository](https://github.com/santosardr/ris) (theory), this repository delivers the production-scale CPU-bound inference engine (practice).
+> **RIS-Kernel** is the concrete systems-level implementation and continuation of the original **RIS (Reduced Interaction Sampling)** framework. While theoretical foundations, mathematical proofs, and initial simulations are established in the [RIS Repository](https://github.com/santosardr/ris) (theory), this repository delivers the production-scale inference engine (practice).
 
-This repository contains the official implementation of **RIS-Kernel Release V4**, a model-agnostic sparse attention inference engine that runs massive context windows (64k–128k+ tokens) across model scales from 1.5B to 32B parameters on commodity, unaccelerated CPU hardware.
+This repository contains the official implementation of **RIS-Kernel Release V4**, a model-agnostic sparse attention inference engine that runs massive context windows (64k–128k+ tokens) across model scales from 1.5B to 32B parameters on both **GPU-accelerated** and **commodity CPU** hardware.
 
 ---
 
@@ -28,22 +29,23 @@ This repository contains the official implementation of **RIS-Kernel Release V4*
 
 ---
 
-## ⚠️ Hardware Requirements & Performance Guidance
+## ⚡ Hardware & GPU Acceleration Compatibility
 
-This implementation is optimized for **CPU-only execution** on commodity academic hardware (standard workstations or departmental servers).
+While RIS-Kernel was engineered CPU-first to prove unaccelerated viability on commodity academic servers, **it is fully compatible with GPU environments (CUDA / PyTorch GPU) out-of-the-box** without requiring custom kernel compilation:
 
-- **RAM Requirements**:
+- **75% VRAM Footprint Reduction**: At 40,000 tokens, standard dense attention requires **36.2 GB VRAM** (causing CUDA OOM on standard 15 GB GPUs). RIS-Kernel drops peak VRAM to **~9.4 GB VRAM**, allowing 40k+ context windows to fit easily on single consumer or free cloud GPUs (e.g., NVIDIA T4 15 GB on Google Colab / Kaggle).
+- **High-Speed GPU Generation**: Running on GPU boosts generation throughput to **multiple tokens per second**, combining $O(N \log N)$ memory savings with hardware acceleration.
+- **CPU Execution**:
   - **1.5B Models (Qwen2 / TinyLlama)**: 16 GB – 32 GB RAM is sufficient for 32k/64k token sessions.
   - **32B Models (Qwen2.5-32B)**: 64 GB – 128 GB RAM recommended for 64k–128k token sessions.
-- **NUMA Acceleration**: On multi-socket Xeon servers, use `numactl --interleave=all` to double memory bandwidth.
-- **CPU Multi-Threading**: Set `--threads 8` (or physical core count) to prevent bus contention.
+  - **NUMA Acceleration**: On multi-socket Xeon servers, use `numactl --interleave=all` and `--threads 8` to maximize memory bandwidth.
 
 ---
 
 ## 🛠️ Key Components
 
 - [ris_attention.py](file:///home/anderson/repos/riskernel/scripts/ris_attention.py): Core implementation of Reduced Interaction Sampling sparse attention geometry.
-- [inference_ris_v4.py](file:///home/anderson/repos/riskernel/scripts/inference_ris_v4.py): Production CPU inference engine with multi-scale model support, streaming prefill, schema-aware batch QA, and NUMA acceleration.
+- [inference_ris_v4.py](file:///home/anderson/repos/riskernel/scripts/inference_ris_v4.py): Production inference engine with multi-scale model support (1.5B to 32B), streaming prefill, schema-aware batch QA, and GPU/CPU auto-dispatch.
 - [sample_qa_open_ended.json](file:///home/anderson/repos/riskernel/scripts/benchmark/sample_qa_open_ended.json): Reference dataset with 10 open-ended scientific questions.
 - [sample_qa_multiple_choice.json](file:///home/anderson/repos/riskernel/scripts/benchmark/sample_qa_multiple_choice.json): Reference dataset with 10 multiple-choice questions (balanced A–E options).
 
@@ -51,7 +53,17 @@ This implementation is optimized for **CPU-only execution** on commodity academi
 
 ## 🚀 Getting Started
 
-### 1. Installation (CPU-only)
+### 1. Installation
+
+#### PyTorch GPU (CUDA):
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install torch torchvision torchaudio
+pip install -r requirements.txt
+```
+
+#### PyTorch CPU-only:
 ```bash
 python3 -m venv venv
 source venv/bin/activate
@@ -66,7 +78,7 @@ python download_model.py
 
 ### 3. Run Long-Context Inference (Release V4)
 
-#### Example A: Qwen2.5-32B Large Model Execution (NUMA Accelerated)
+#### Example A: Qwen2.5-32B Large Model Execution (CPU / NUMA Accelerated)
 ```bash
 numactl --interleave=all python code/scripts/inference_ris_v4.py \
   --model_class qwen2.5-32b \
@@ -81,7 +93,7 @@ numactl --interleave=all python code/scripts/inference_ris_v4.py \
   --output_file results/output_responses.txt
 ```
 
-#### Example B: Qwen2 (1.5B) Fast Benchmark Sweep
+#### Example B: Qwen2 (1.5B) Fast GPU / CPU Benchmark Sweep
 ```bash
 python code/scripts/inference_ris_v4.py \
   --model_class qwen2 \
@@ -107,15 +119,16 @@ python code/scripts/inference_ris_v4.py \
 
 ## 📄 License & Citation
 
-The code is available under the MIT License. If you use this work, please cite:
+The code is available under the MIT License. If you use this work, please cite the official arXiv paper:
 
 ```bibtex
-@misc{santos2026riskernel,
-  author    = {Santos, Anderson R.},
-  title     = {RIS-Kernel: A Model-Agnostic Architecture for Long-Context LLM Inference via Sparse Attention},
-  year      = {2026},
-  publisher = {Zenodo},
-  doi       = {10.5281/zenodo.20476759},
-  url       = {https://doi.org/10.5281/zenodo.20476759}
+@misc{santos2026riskernelmodelagnosticarchitecturelongcontext,
+      title={RIS-Kernel: A Model-Agnostic Architecture for Long-Context LLM Inference via Sparse Attention}, 
+      author={Anderson R. Santos},
+      year={2026},
+      eprint={2607.21927},
+      archivePrefix={arXiv},
+      primaryClass={cs.LG},
+      url={https://arxiv.org/abs/2607.21927}, 
 }
 ```
