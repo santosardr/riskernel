@@ -278,10 +278,18 @@ def ris_core_attention_logic(module, query, key, value, attention_mask, scaling)
         # [GENERATION MODE: TURBO LATENCY V9.2 - HYBRID ANCHOR]
         row_idx = kv_seq_len - 1
         if _ACTIVE_INDEX_MAP is None:
-            # Fallback decoding when generation map is bypassed: local sliding window attention
-            loc_win = getattr(module, 'local_window', 1024)
-            win = min(kv_seq_len, loc_win)
-            valid_indices = torch.arange(kv_seq_len - win, kv_seq_len, device=query.device)
+            # Fallback decoding when generation map is bypassed: hybrid global-sparse-local attention
+            loc_win = max(getattr(module, 'local_window', 512), 256)
+            
+            if kv_seq_len <= loc_win + 256:
+                valid_indices = torch.arange(kv_seq_len, device=query.device)
+            else:
+                init_indices = torch.arange(0, 128, device=query.device)
+                local_indices = torch.arange(kv_seq_len - loc_win, kv_seq_len, device=query.device)
+                global_body_end = max(128, kv_seq_len - loc_win)
+                sparse_indices = torch.linspace(128, global_body_end - 1, steps=384, device=query.device).long()
+                valid_indices = torch.unique(torch.cat([init_indices, sparse_indices, local_indices]))
+
             key_sel = key[:, :, valid_indices, :]
             val_sel = value[:, :, valid_indices, :]
             
