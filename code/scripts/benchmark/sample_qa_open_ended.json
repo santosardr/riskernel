@@ -1,0 +1,52 @@
+[
+  {
+    "id": 1,
+    "question": "What is the primary function of the GenPPi software framework in biological network analysis?",
+    "article_source": "genppi.txt"
+  },
+  {
+    "id": 2,
+    "question": "Describe the physiological role of anaerobic methanotrophic archaea in marine sediments.",
+    "article_source": "aom.txt"
+  },
+  {
+    "id": 3,
+    "question": "What unique metabolic characteristics allow Acetilactobacillus jinshanensis to thrive in acidic environments?",
+    "article_source": "ajinshanensis.txt"
+  },
+  {
+    "id": 4,
+    "question": "Which dominant bacterial families compose the microbiome of stingless bee larval food?",
+    "article_source": "meta.txt"
+  },
+  {
+    "id": 5,
+    "question": "How does GenPPi integrate structural features with machine learning to predict novel protein interactions?",
+    "article_source": "genppi.txt"
+  },
+  {
+    "id": 6,
+    "question": "What is the biochemical coupling between methane oxidation and sulfate reduction in benthic marine seeps?",
+    "article_source": "aom.txt"
+  },
+  {
+    "id": 7,
+    "question": "Summarize the key genomic adaptation mechanisms of Acetilactobacillus jinshanensis for carbohydrate metabolism.",
+    "article_source": "ajinshanensis.txt"
+  },
+  {
+    "id": 8,
+    "question": "What role do yeasts play in the preservation and enzymatic conversion of stingless bee larval provisions?",
+    "article_source": "meta.txt"
+  },
+  {
+    "id": 9,
+    "question": "Explain how topological graph centrality metrics are calculated in GenPPi to identify essential hub proteins.",
+    "article_source": "genppi.txt"
+  },
+  {
+    "id": 10,
+    "question": "Why is anaerobic oxidation of methane considered a critical barrier against oceanic methane emissions into the atmosphere?",
+    "article_source": "aom.txt"
+  }
+]

@@ -1,0 +1,132 @@
+[
+  {
+    "id": 1,
+    "question": "In version 1.0 of GenPPi, what specific structural property did the Buchnera aphidicola protein-protein interaction network exhibit before machine learning feature integration?",
+    "options": [
+      "A) A relatively low number of nodes and edges",
+      "B) A massively overgrown scale-free topology",
+      "C) A complete absence of hub proteins",
+      "D) Perfect symmetry across all metabolic pathways",
+      "E) None of the above / Not mentioned in the text"
+    ],
+    "correct_option": "A",
+    "article_source": "genppi.txt"
+  },
+  {
+    "id": 2,
+    "question": "What is the primary metabolic role of anaerobic methanotrophic archaea (ANME) in marine sediment environments?",
+    "options": [
+      "A) Phototrophic oxygen production in surface waters",
+      "B) Anaerobic oxidation of methane coupled with sulfate reduction",
+      "C) Direct nitrogen fixation in aerobic soil layers",
+      "D) Thermophilic cellulose degradation",
+      "E) None of the above / Not mentioned in the text"
+    ],
+    "correct_option": "B",
+    "article_source": "aom.txt"
+  },
+  {
+    "id": 3,
+    "question": "Which genomic characteristic distinguishes Acetilactobacillus jinshanensis from related lactic acid bacteria species?",
+    "options": [
+      "A) Complete lack of ribosomal RNA operons",
+      "B) A linear chromosome structure",
+      "C) Specific adaptation to high-acid environments with distinct carbohydrate utilization operons",
+      "D) Obligate dependence on host intracellular machinery",
+      "E) None of the above / Not mentioned in the text"
+    ],
+    "correct_option": "C",
+    "article_source": "ajinshanensis.txt"
+  },
+  {
+    "id": 4,
+    "question": "In metagenomic profiling of social bee larval food, what is the predominant bacterial clade identified in stingless bee larval provisions?",
+    "options": [
+      "A) Enterobacteriaceae",
+      "B) Cyanobacteria",
+      "C) Mycoplasmataceae",
+      "D) Lactobacillaceae and Fructobacillus species",
+      "E) None of the above / Not mentioned in the text"
+    ],
+    "correct_option": "D",
+    "article_source": "meta.txt"
+  },
+  {
+    "id": 5,
+    "question": "What computational strategy does GenPPi utilize to rank predicted protein-protein interactions across bacterial species?",
+    "options": [
+      "A) Quantum molecular dynamics simulation",
+      "B) Manual expert curation without algorithms",
+      "C) Random walk restart on unweighted graphs",
+      "D) Rule-based decision trees exclusively",
+      "E) Machine learning feature aggregation combined with structural topological properties"
+    ],
+    "correct_option": "E",
+    "article_source": "genppi.txt"
+  },
+  {
+    "id": 6,
+    "question": "What electronic acceptor is typically coupled with anaerobic methane oxidation in deep marine cold seeps?",
+    "options": [
+      "A) Sulfate (SO4 2-)",
+      "B) Atmospheric Nitrogen (N2)",
+      "C) Elemental Sulfur (S8)",
+      "D) Gaseous Chlorine (Cl2)",
+      "E) None of the above / Not mentioned in the text"
+    ],
+    "correct_option": "A",
+    "article_source": "aom.txt"
+  },
+  {
+    "id": 7,
+    "question": "How does Acetilactobacillus jinshanensis maintain intracellular pH homeostasis under low pH fermentation conditions?",
+    "options": [
+      "A) Passive diffusion of lactic acid without transporters",
+      "B) Membrane-bound F1F0-ATPase proton pumps and amino acid decarboxylase pathways",
+      "C) Complete shutdown of cell wall synthesis",
+      "D) Secretion of alkaline ammonia buffers exclusively",
+      "E) None of the above / Not mentioned in the text"
+    ],
+    "correct_option": "B",
+    "article_source": "ajinshanensis.txt"
+  },
+  {
+    "id": 8,
+    "question": "What fungal or yeast genera are commonly associated with the fermentation of larval food in stingless bees (Meliponini)?",
+    "options": [
+      "A) Aspergillus species exclusively",
+      "B) Fusarium oxysporum",
+      "C) Starmerella and Zygosaccharomyces species",
+      "D) Candida albicans",
+      "E) None of the above / Not mentioned in the text"
+    ],
+    "correct_option": "C",
+    "article_source": "meta.txt"
+  },
+  {
+    "id": 9,
+    "question": "In GenPPi network analysis, what metric evaluates the relative centrality and essentiality of a protein within a biological pathway?",
+    "options": [
+      "A) Sequence length in amino acids",
+      "B) Isoelectric point (pI)",
+      "C) GC content of the encoding gene",
+      "D) Betweenness centrality and node degree",
+      "E) None of the above / Not mentioned in the text"
+    ],
+    "correct_option": "D",
+    "article_source": "genppi.txt"
+  },
+  {
+    "id": 10,
+    "question": "What is the key ecological contribution of marine anaerobic methane oxidation to global biogeochemical cycles?",
+    "options": [
+      "A) Increasing atmospheric methane emissions",
+      "B) Degrading synthetic microplastics in surface oceans",
+      "C) Depleting oceanic phosphate reserves",
+      "D) Causing ocean acidification in coastal estuaries",
+      "E) Acting as a major benthic methane sink that prevents greenhouse gas release into the atmosphere"
+    ],
+    "correct_option": "E",
+    "article_source": "aom.txt"
+  }
+]

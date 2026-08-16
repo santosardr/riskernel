@@ -1,13 +1,24 @@
 # RIS-Kernel: A Model-Agnostic Architecture for Long-Context LLM Inference via Sparse Attention
 
-[![Theoretical Paper DOI](https://img.shields.io/badge/DOI-10.1038%2Fs41598--026--59160--z-green)](https://doi.org/10.1038/s41598-026-59160-z)
-[![RIS-Kernel DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20476759.svg)](https://doi.org/10.5281/zenodo.20476759)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20476759.svg)](https://doi.org/10.5281/zenodo.20476759)
 [![Code Ocean](https://img.shields.io/badge/Code%20Ocean-Capsule-blue)](https://doi.org/10.24433/CO.0351350.v1)
+[![Release](https://img.shields.io/badge/Release-V4.0-green)](RELEASE_NOTES_V4.md)
 
 > [!NOTE]
-> **RIS-Kernel** is the concrete systems-level implementation and continuation of the original **RIS (Reduced Interaction Sampling)** framework. While the theoretical foundations, mathematical proofs, and initial simulations are established in the [RIS Repository](https://github.com/santosardr/ris) (theory) and detailed in the scientific article ([DOI: 10.1038/s41598-026-59160-z](https://doi.org/10.1038/s41598-026-59160-z)), this repository delivers the practical implementation, kernel execution patterns, and CPU-bound inference wrapper (practice).
+> **RIS-Kernel** is the concrete systems-level implementation and continuation of the original **RIS (Reduced Interaction Sampling)** framework. While theoretical foundations, mathematical proofs, and initial simulations are established in the [RIS Repository](https://github.com/santosardr/ris) (theory), this repository delivers the production-scale CPU-bound inference engine (practice).
 
-RIS-Kernel is a model-agnostic runtime attention patching layer that enables running massive context windows (64k+ tokens) on commodity, unaccelerated CPU hardware. Rather than being a compiled standalone binary engine, it is implemented as a dynamic wrapper that intercepts standard Transformer self-attention calls at runtime, utilizing sparse stochastic geometry to bypass the quadratic memory bottleneck.
+This repository contains the official implementation of **RIS-Kernel Release V4**, a model-agnostic sparse attention inference engine that runs massive context windows (64k–128k+ tokens) across model scales from 1.5B to 32B parameters on commodity, unaccelerated CPU hardware.
+
+---
+
+## 📢 What's New in Release V4
+
+- **Multi-Scale Model Support (1.5B to 32B)**: Out-of-the-box support for `Qwen2.5-32B`, `Qwen2.5-Coder-32B`, `Qwen2.5-14B`, `Qwen2.5-7B`, `Qwen2.5-1.5B`, and `TinyLlama-1.1B`.
+- **128k Native Context & Dynamic Auto-RoPE**: Automated resolution of native positional limits (128k for Qwen 2.5) with zero RoPE scaling overhead when within native bounds.
+- **Streaming Chunked Prefill (`chunked_prefill`)**: Ingests massive long contexts (32k, 64k, 87k+ tokens) in 1,024-token streaming blocks, capping peak CPU RAM consumption at ~1.8 GB (1.5B) and ~7.6 GB (32B).
+- **Memory-Efficient Generation Map Bypass (`--bypass_gen_map`)**: Reduces static RAM usage by ~3.0 GB during prompt/QA evaluation sessions.
+- **Schema-Aware Batch QA Processing**: Evaluates open-ended generative QA and discriminative multiple-choice QA with isolated per-question KV-cache state cropping (`DynamicCache.crop`).
+- See [RELEASE_NOTES_V4.md](RELEASE_NOTES_V4.md) for full details.
 
 ---
 
@@ -17,25 +28,24 @@ RIS-Kernel is a model-agnostic runtime attention patching layer that enables run
 
 ---
 
-## 🔬 Scientific Context & PoC
+## ⚠️ Hardware Requirements & Performance Guidance
 
-RIS-Kernel acts as a model-agnostic layer that intercepts attention calls at runtime. By implementing Reduced Interaction Sampling (RIS), it bypasses the $O(N^2)$ memory and compute bottleneck of standard Transformers.
+This implementation is optimized for **CPU-only execution** on commodity academic hardware (standard workstations or departmental servers).
 
-We utilize **Qwen2-1.5B** as a Proof of Concept (PoC). Demonstrating that RIS can stabilize and guide retrieval in a compact model proves that the architecture maintains contextual coherence even under severe parameter constraints, scaling naturally to larger architectures.
+- **RAM Requirements**:
+  - **1.5B Models (Qwen2 / TinyLlama)**: 16 GB – 32 GB RAM is sufficient for 32k/64k token sessions.
+  - **32B Models (Qwen2.5-32B)**: 64 GB – 128 GB RAM recommended for 64k–128k token sessions.
+- **NUMA Acceleration**: On multi-socket Xeon servers, use `numactl --interleave=all` to double memory bandwidth.
+- **CPU Multi-Threading**: Set `--threads 8` (or physical core count) to prevent bus contention.
 
 ---
 
-## 🛠️ Folder Structure & Components
+## 🛠️ Key Components
 
-The repository is structured to run both locally and as a reproducible Code Ocean capsule:
-
-*   `code/`: All execution scripts, entry points, and visualization modules.
-    - [ris_attention.py](file:///home/anderson/repos/riskernel-github/riskernel/code/scripts/ris_attention.py): Core implementation of the Reduced Interaction Sampling sparse geometry.
-    - [inference_ris_v3.py](file:///home/anderson/repos/riskernel-github/riskernel/code/scripts/inference_ris_v3.py): High-performance CPU-bound inference engine utilizing dual-hash caching and PFUS.
-    - [benchmark](file:///home/anderson/repos/riskernel-github/riskernel/code/scripts/benchmark/): Execution scripts for running sweeps across context windows and densities.
-    - [fig](file:///home/anderson/repos/riskernel-github/riskernel/code/article/fig/): Visualization scripts for generating plots.
-*   `data/`: Mounted/local directory for context documents (`genppi.txt`, `aom.txt`, etc.).
-*   `results/`: Directory where benchmarks and generated figures are outputted.
+- [ris_attention.py](file:///home/anderson/repos/riskernel/scripts/ris_attention.py): Core implementation of Reduced Interaction Sampling sparse attention geometry.
+- [inference_ris_v4.py](file:///home/anderson/repos/riskernel/scripts/inference_ris_v4.py): Production CPU inference engine with multi-scale model support, streaming prefill, schema-aware batch QA, and NUMA acceleration.
+- [sample_qa_open_ended.json](file:///home/anderson/repos/riskernel/scripts/benchmark/sample_qa_open_ended.json): Reference dataset with 10 open-ended scientific questions.
+- [sample_qa_multiple_choice.json](file:///home/anderson/repos/riskernel/scripts/benchmark/sample_qa_multiple_choice.json): Reference dataset with 10 multiple-choice questions (balanced A–E options).
 
 ---
 
@@ -46,127 +56,66 @@ The repository is structured to run both locally and as a reproducible Code Ocea
 python3 -m venv venv
 source venv/bin/activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install -r code/scripts/requirements-cpu.txt
+pip install -r requirements-cpu.txt
 ```
 
-### 2. Prepare Context
-The context articles are already pre-loaded under the `data/` folder. If you wish to use your own PDFs, you can use the `extract_pdf.py` utility from the manuscript repository to preprocess them into clean text blocks.
-
-### 3. Run Inference
-The inference driver [inference_ris_v3.py](file:///home/anderson/repos/riskernel-github/riskernel/code/scripts/inference_ris_v3.py) supports two modes: interactive chat and non-interactive prompt queries.
-
-> [!TIP]
-> **Optimized Defaults**: RIS-Kernel is pre-configured with the optimal hyperparameters to maximize coherence and retrieval accuracy:
-> *   **RIS Attention Density (`--density`)**: `0.03` (3% sparsity)
-> *   **Ensemble Projections (`--n_seeds`)**: `30` independent seeds
-> *   **Temperature (`--temp`)**: `0.2`
-> *   **Repetition Penalty (`--repetition_penalty`)**: `1.1`
-> 
-> Under normal operation, **you do not need to modify these parameters** as their defaults represent the calibrated winning combination.
-
-#### Non-Interactive Prompt Mode (Recommended for batch queries)
-To run a single query against long documents and exit immediately:
-
+### 2. Download Models
 ```bash
-PYTHONPATH=code/scripts python code/scripts/inference_ris_v3.py \
-  --model_class qwen2 \
-  --window 31744 \
-  --chat_buffer 1024 \
-  --context_files data/genppi.txt \
-  --prompt "What is the role of Random Forest in GenPPi?"
+python download_model.py
 ```
 
-You can also read the prompt query from a text file:
+### 3. Run Long-Context Inference (Release V4)
+
+#### Example A: Qwen2.5-32B Large Model Execution (NUMA Accelerated)
 ```bash
-PYTHONPATH=code/scripts python code/scripts/inference_ris_v3.py \
-  --model_class qwen2 \
-  --window 31744 \
-  --chat_buffer 1024 \
-  --context_files data/genppi.txt \
-  --prompt_file data/prompt.txt
+numactl --interleave=all python code/scripts/inference_ris_v4.py \
+  --model_class qwen2.5-32b \
+  --window 87040 \
+  --density 0.02 \
+  --n_seeds 70 \
+  --temp 0.0 \
+  --repetition_penalty 1.0 \
+  --bypass_gen_map \
+  --context_files data/genppi.txt,data/aom.txt,data/ajinshanensis.txt,data/meta.txt \
+  --prompt_file code/scripts/benchmark/sample_qa_open_ended.json \
+  --output_file results/output_responses.txt
 ```
 
-#### Interactive Chat Mode
-To start a multi-turn chat session inside your terminal, ensure that the total capacity (window + chat_buffer) does not exceed the native 32,768 token ceiling:
-
-**Option A (Custom chat buffer, maximizing document window):**
+#### Example B: Qwen2 (1.5B) Fast Benchmark Sweep
 ```bash
-PYTHONPATH=code/scripts python code/scripts/inference_ris_v3.py \
+python code/scripts/inference_ris_v4.py \
   --model_class qwen2 \
-  --window 30000 \
-  --chat_buffer 2768 \
-  --context_files data/genppi.txt
+  --window 32768 \
+  --density 0.01 \
+  --n_seeds 70 \
+  --bypass_gen_map \
+  --context_files data/genppi.txt,data/aom.txt \
+  --prompt_file code/scripts/benchmark/sample_qa_multiple_choice.json \
+  --output_file results/benchmark_results.csv
 ```
 
-**Option B (Default chat buffer of 8192, reducing window to compensate):**
-```bash
-PYTHONPATH=code/scripts python code/scripts/inference_ris_v3.py \
-  --model_class qwen2 \
-  --window 24576 \
-  --context_files data/genppi.txt
-```
-
----
-
-## ⚙️ Technical Architecture & CPU Benchmarks
-
-To help researchers and engineers understand the performance characteristics and resource footprint of this prototype:
-
-### Performance & Hardware Footprint (Qwen2-1.5B-Instruct in float32)
-*   **RAM Requirements**: ~100GB+ RAM is required for stable 65,536 token inference sessions in `float32`.
-*   **Total Capacity Calculation**: The actual context size loaded is the sum of `--window` (context files) + `--chat_buffer` (default: `8192` tokens). 
-    > [!WARNING]
-    > Passing `--window 32768` with the default `--chat_buffer` will instantiate a model capacity of **40,960 tokens** (triggering RoPE scaling and requiring high memory allocations). If you wish to stay within Qwen2's native 32,768 token limit, you must adjust the arguments (e.g., `--window 30000 --chat_buffer 2768`).
-*   **Memory Optimization (`bfloat16`)**: On consumer hardware (such as 16GB workstations), run with `--dtype bfloat16` to halve model weights and attention cache allocation, drastically lowering peak memory requirements.
-*   **Prefill**: ~50 minutes for 65k tokens (one-time cost, cached thereafter).
-*   **Generation**: ~5 seconds per token.
-*   **GPU Note**: CUDA support is experimental. Running on GPU will drastically reduce prefill/generation times but requires high VRAM.
-
-### Under the Hood: Why the High RAM & Prefill Overhead?
-1. **PyTorch CPU Sparse Limitations (Prefill Overhead)**:
-   The current implementation is an algorithmic Proof-of-Concept written in high-level Python/PyTorch. During the **prefill** phase, PyTorch's native CPU backend (`scaled_dot_product_attention`) does not support sparse tensor layouts. Even though RIS defines a highly sparse attention geometry (e.g., 1%-5% active connections), PyTorch still materializes the dense boolean attention mask of shape `(batch, heads, seq_len, seq_len)` in RAM.
-   
-   For a 65,536-token context and 12 attention heads in `float32`, this single intermediate matrix requires:
-   $$12 \times 65,536 \times 65,536 \times 4 \text{ bytes} \approx 206 \text{ GB of RAM}$$
-   This triggers massive virtual memory swapping to disk on standard workstations (16GB–128GB RAM), leading to the 50-minute prefill bottleneck.
-
-2. **Persistent Caching**:
-   To bypass this one-time PyTorch prefill cost, RIS-Kernel automatically serializes the prefilled KV-cache to disk. For subsequent queries in the same context, the prefill is completely skipped, loading the cached state in ~90 seconds.
-
-3. **Generation Phase Advantage**:
-   During the **generation (decoding)** phase, the $O(N)$ attention memory scaling is completely bypassed. Instead of performing attention over all $N = 65,536$ past tokens, the wrapper uses `torch.index_select` to slice the KV cache. It attends only to the union of a local sliding window (e.g., 1024 tokens) and the stochastic samples (e.g., 1% density = ~655 tokens), reducing active computations to just ~1,679 tokens. This keeps CPU latency stable and prevents out-of-memory crashes during chat turns.
-
-4. **Production Path**:
-   Because this is an algorithmic prototype, the speed numbers reflect PyTorch CPU overhead. Porting the RIS sparse geometry to low-level C++ (e.g., as a custom `llama.cpp` block-sparse kernel) or a Triton GPU kernel would avoid materializing the dense attention matrix, resulting in instantaneous prefill and native decoding speeds.
-
----
-
-## 📊 Visualization
-
-You can export the sparse attention topology with the `--save_graph` flag. Open the resulting `.dot` file in Graphviz or Gephi to inspect the attention retrieval maps.
+#### Key Arguments:
+- `--model_class`: Model alias (`qwen2.5-32b`, `qwen2.5-coder-32b`, `qwen2.5-14b`, `qwen2.5-7b`, `qwen2`, `tinyllama`).
+- `--window`: Context window size in tokens.
+- `--density`: Active attention density fraction (e.g., `0.01` for 1%, `0.02` for 2%).
+- `--n_seeds`: Number of stochastically projected masks to ensemble.
+- `--bypass_gen_map`: Bypasses token-by-token decoding index map allocation to save ~3 GB static RAM.
+- `--prompt_file`: Path to prompt file or batch QA JSON dataset.
+- `--output_file`: Destination file for generated text responses or CSV metrics.
 
 ---
 
 ## 📄 License & Citation
 
-The code is available for scientific transparency and reproducibility under the MIT License. If you use this work, please cite both the theoretical paper and the repository implementation:
+The code is available under the MIT License. If you use this work, please cite:
 
 ```bibtex
-@article{santos2026ris,
-  author    = {Santos, Anderson R.},
-  title     = {Towards million-token context windows: a topology-preserving framework for adaptive transformer sparsification},
-  journal   = {Scientific Reports},
-  year      = {2026},
-  doi       = {10.1038/s41598-026-59160-z},
-  url       = {https://doi.org/10.1038/s41598-026-59160-z}
-}
-
 @misc{santos2026riskernel,
-  author    = {Santos, Anderson},
+  author    = {Santos, Anderson R.},
   title     = {RIS-Kernel: A Model-Agnostic Architecture for Long-Context LLM Inference via Sparse Attention},
   year      = {2026},
   publisher = {Zenodo},
-  doi       = {10.5281/zenodo.20814085},
-  url       = {https://doi.org/10.5281/zenodo.20814085}
+  doi       = {10.5281/zenodo.20476759},
+  url       = {https://doi.org/10.5281/zenodo.20476759}
 }
 ```
