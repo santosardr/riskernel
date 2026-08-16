@@ -277,41 +277,7 @@ def ris_core_attention_logic(module, query, key, value, attention_mask, scaling)
     if q_len == 1:
         # [GENERATION MODE: TURBO LATENCY V9.2 - HYBRID ANCHOR]
         row_idx = kv_seq_len - 1
-        if _ACTIVE_INDEX_MAP is None:
-            # Fallback decoding when generation map is bypassed: hybrid global-sparse-local attention
-            loc_win = max(getattr(module, 'local_window', 512), 256)
-            
-            if kv_seq_len <= loc_win + 256:
-                valid_indices = torch.arange(kv_seq_len, device=query.device)
-            else:
-                init_indices = torch.arange(0, 128, device=query.device)
-                local_indices = torch.arange(kv_seq_len - loc_win, kv_seq_len, device=query.device)
-                global_body_end = max(128, kv_seq_len - loc_win)
-                sparse_indices = torch.linspace(128, global_body_end - 1, steps=384, device=query.device).long()
-                valid_indices = torch.unique(torch.cat([init_indices, sparse_indices, local_indices]))
-
-            key_sel = key[:, :, valid_indices, :]
-            val_sel = value[:, :, valid_indices, :]
-            
-            num_kv_heads = key_sel.shape[1]
-            n_rep = num_heads // num_kv_heads
-            if n_rep > 1:
-                if hasattr(modeling_qwen2, "repeat_kv"):
-                    key_sel = modeling_qwen2.repeat_kv(key_sel, n_rep)
-                    val_sel = modeling_qwen2.repeat_kv(val_sel, n_rep)
-                elif hasattr(modeling_llama, "repeat_kv"):
-                    key_sel = modeling_llama.repeat_kv(key_sel, n_rep)
-                    val_sel = modeling_llama.repeat_kv(val_sel, n_rep)
-            
-            key_sel = key_sel.to(target_dtype)
-            val_sel = val_sel.to(target_dtype)
-            
-            attn_weights = torch.matmul(query.to(target_dtype), key_sel.transpose(-1, -2)) * scaling
-            attn_weights = torch.softmax(attn_weights, dim=-1, dtype=torch.float32)
-            attn_output = torch.matmul(attn_weights, val_sel)
-            return attn_output.transpose(1, 2).contiguous().to(original_dtype), attn_weights
-
-        if row_idx >= _ACTIVE_INDEX_MAP.shape[0]: 
+        if _ACTIVE_INDEX_MAP is not None and row_idx >= _ACTIVE_INDEX_MAP.shape[0]: 
             row_idx = _ACTIVE_INDEX_MAP.shape[0] - 1
         
         # 1. GENERATION HYBRID ANCHOR (Static Stochastic + Dynamic Local)
