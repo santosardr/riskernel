@@ -1232,14 +1232,14 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
                     return_dict_in_generate=True
                 )
 
-            gen_ids = generate_outputs.sequences[0]
-            new_tokens_produced = gen_ids[input_ids.shape[1]:]
-            response_text = tokenizer.decode(new_tokens_produced, skip_special_tokens=True).strip()
+                gen_ids = generate_outputs.sequences[0]
+                new_tokens_produced = gen_ids[input_ids.shape[1]:]
+                response_text = tokenizer.decode(new_tokens_produced, skip_special_tokens=True).strip()
 
-            # --- Option A: Portuguese word-to-number post-processor ---
-            response_text = _pt_words_to_digits(response_text)
+                # --- Option A: Portuguese word-to-number post-processor ---
+                response_text = _pt_words_to_digits(response_text)
 
-            all_responses.append(f"PERGUNTA {q_idx}: {response_text}")
+                all_responses.append(f"PERGUNTA {q_idx}: {response_text}")
 
         if output_file:
             output_dir = os.path.dirname(output_file)
