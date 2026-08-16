@@ -305,6 +305,8 @@ def ris_core_attention_logic(module, query, key, value, attention_mask, scaling)
             union_indices = _STEP_UNION_CACHE[step_key]
         else:
             union_indices = torch.unique(torch.cat([stoch_union, local_range]))
+            if union_indices.shape[0] == 0:
+                union_indices = torch.arange(max(0, kv_seq_len - 1), kv_seq_len, device=query.device, dtype=torch.int32)
             _STEP_UNION_CACHE[step_key] = union_indices
         
         union_len = union_indices.shape[0]
