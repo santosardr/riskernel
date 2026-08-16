@@ -7,7 +7,7 @@ import torch
 from tqdm import tqdm
 import csv
 
-# Add riskernel to path to import inference_ris_v3 modules
+# Add riskernel to path to import inference_ris_v4 modules
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 try:
@@ -17,7 +17,7 @@ except ImportError as e:
     print("=== IMPORT ERROR TRACEBACK ===")
     traceback.print_exc()
     print("==============================")
-    print("Could not import inference_ris_v3. Ensure this script is in riskernel/benchmark/")
+    print("Could not import inference_ris_v4. Ensure this script is in riskernel/benchmark/")
     sys.exit(1)
 
 def get_option_token_ids(tokenizer):

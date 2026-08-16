@@ -1390,7 +1390,7 @@ def main():
     parser.add_argument("--no_semantic_filter", action="store_false", dest="semantic_filter")
     parser.add_argument("--semantic_threshold", type=float, default=-0.1)
     parser.add_argument("--threads", type=int, default=None)
-    parser.add_argument("--log_file", type=str, default="inference_ris_v3.log")
+    parser.add_argument("--log_file", type=str, default="inference_ris_v4.log", help="Path to execution log file")
     parser.add_argument("--local_window", type=int, default=16, help="Local anchor size (default: 16, recommended for RAG: 64)")
     parser.add_argument("--global_window", type=int, default=256, help="Absolute global anchor size (default: 256)")
     parser.add_argument("--top_p", type=float, default=0.9, help="Top-P Sampling (Nucleus)")
