@@ -8,18 +8,7 @@
 > [!NOTE]
 > **RIS-Kernel** is the concrete systems-level implementation and continuation of the original **RIS (Reduced Interaction Sampling)** framework. While theoretical foundations, mathematical proofs, and initial simulations are established in the [RIS Repository](https://github.com/santosardr/ris) (theory), this repository delivers the production-scale inference engine (practice).
 
-This repository contains the official implementation of **RIS-Kernel Release V4**, a model-agnostic sparse attention inference engine that runs massive context windows (64k–128k+ tokens) across model scales from 1.5B to 32B parameters on both **GPU-accelerated** and **commodity CPU** hardware.
-
----
-
-## 📢 What's New in Release V4
-
-- **Multi-Scale Model Support (1.5B to 32B)**: Out-of-the-box support for `Qwen2.5-32B`, `Qwen2.5-Coder-32B`, `Qwen2.5-14B`, `Qwen2.5-7B`, `Qwen2.5-1.5B`, and `TinyLlama-1.1B`.
-- **128k Native Context & Dynamic Auto-RoPE**: Automated resolution of native positional limits (128k for Qwen 2.5) with zero RoPE scaling overhead when within native bounds.
-- **Streaming Chunked Prefill (`chunked_prefill`)**: Ingests massive long contexts (32k, 64k, 87k+ tokens) in 1,024-token streaming blocks, capping peak CPU RAM consumption at ~1.8 GB (1.5B) and ~7.6 GB (32B).
-- **Memory-Efficient Generation Map Bypass (`--bypass_gen_map`)**: Reduces static RAM usage by ~3.0 GB during prompt/QA evaluation sessions.
-- **Schema-Aware Batch QA Processing**: Evaluates open-ended generative QA and discriminative multiple-choice QA with isolated per-question KV-cache state cropping (`DynamicCache.crop`).
-- See [RELEASE_NOTES_V4.md](RELEASE_NOTES_V4.md) for full details.
+This repository contains the official implementation of **RIS-Kernel Release V4**, a systems-level sparse attention inference engine that runs massive context windows (64k–128k+ tokens) on commodity, unaccelerated CPU hardware as well as GPU environments.
 
 ---
 
@@ -29,23 +18,32 @@ This repository contains the official implementation of **RIS-Kernel Release V4*
 
 ---
 
-## ⚡ Hardware & GPU Acceleration Compatibility
+## 🔬 Scientific Context & PoC
 
-While RIS-Kernel was engineered CPU-first to prove unaccelerated viability on commodity academic servers, **it is fully compatible with GPU environments (CUDA / PyTorch GPU) out-of-the-box** without requiring custom kernel compilation:
+RIS-Kernel acts as a model-agnostic layer that intercepts attention calls at runtime. By implementing Reduced Interaction Sampling (RIS), it bypasses the $O(N^2)$ memory and compute bottleneck of standard Transformers.
 
-- **75% VRAM Footprint Reduction**: At 40,000 tokens, standard dense attention requires **36.2 GB VRAM** (causing CUDA OOM on standard 15 GB GPUs). RIS-Kernel drops peak VRAM to **~9.4 GB VRAM**, allowing 40k+ context windows to fit easily on single consumer or free cloud GPUs (e.g., NVIDIA T4 15 GB on Google Colab / Kaggle).
-- **High-Speed GPU Generation**: Running on GPU boosts generation throughput to **multiple tokens per second**, combining $O(N \log N)$ memory savings with hardware acceleration.
-- **CPU Execution**:
-  - **1.5B Models (Qwen2 / TinyLlama)**: 16 GB – 32 GB RAM is sufficient for 32k/64k token sessions.
-  - **32B Models (Qwen2.5-32B)**: 64 GB – 128 GB RAM recommended for 64k–128k token sessions.
-  - **NUMA Acceleration**: On multi-socket Xeon servers, use `numactl --interleave=all` and `--threads 8` to maximize memory bandwidth.
+We utilize **Qwen2-1.5B** as a primary Proof of Concept (PoC), demonstrating that RIS maintains contextual coherence even under severe parameter constraints. Release V4 expands this architecture across model scales up to 32-billion parameter LLMs.
 
 ---
 
-## 🛠️ Key Components
+## ⚡ Hardware Requirements & Performance Guidance
+
+This implementation is optimized for **CPU-only execution** on commodity academic hardware (standard workstations or departmental servers) while remaining fully compatible with **GPU environments (CUDA / PyTorch GPU)**:
+
+- **GPU Acceleration**: RIS-Kernel drops peak VRAM at 40,000 tokens from **36.2 GB down to ~9.4 GB** (-75% reduction), allowing 40k+ context windows to run on single cloud/consumer GPUs (e.g., NVIDIA T4 15 GB on Google Colab or Kaggle) with generation speeds of **multiple tokens per second**.
+- **CPU Execution**:
+  - **RAM Requirements**: ~16–32 GB RAM for 1.5B models; ~64–128 GB RAM for 32B models.
+  - **NUMA Acceleration**: On multi-socket Xeon servers, prefix commands with `numactl --interleave=all`.
+  - **CPU Multi-Threading**: Set `--threads 8` to avoid bus contention on multi-core servers.
+
+---
+
+## 🛠️ Components
 
 - [ris_attention.py](file:///home/anderson/repos/riskernel/scripts/ris_attention.py): Core implementation of Reduced Interaction Sampling sparse attention geometry.
 - [inference_ris_v4.py](file:///home/anderson/repos/riskernel/scripts/inference_ris_v4.py): Production inference engine with multi-scale model support (1.5B to 32B), streaming prefill, schema-aware batch QA, and GPU/CPU auto-dispatch.
+- [download_model.py](file:///home/anderson/repos/riskernel/download_model.py): Model downloader for Qwen2, Qwen2.5, and TinyLlama checkpoints.
+- [extract_pdf.py](file:///home/anderson/repos/riskernel/extract_pdf.py): Text optimizer tailored for academic PDFs (strips hyphens, reconstructs paragraphs).
 - [sample_qa_open_ended.json](file:///home/anderson/repos/riskernel/scripts/benchmark/sample_qa_open_ended.json): Reference dataset with 10 open-ended scientific questions.
 - [sample_qa_multiple_choice.json](file:///home/anderson/repos/riskernel/scripts/benchmark/sample_qa_multiple_choice.json): Reference dataset with 10 multiple-choice questions (balanced A–E options).
 
@@ -53,17 +51,7 @@ While RIS-Kernel was engineered CPU-first to prove unaccelerated viability on co
 
 ## 🚀 Getting Started
 
-### 1. Installation
-
-#### PyTorch GPU (CUDA):
-```bash
-python3 -m venv venv
-source venv/bin/activate
-pip install torch torchvision torchaudio
-pip install -r requirements.txt
-```
-
-#### PyTorch CPU-only:
+### 1. Installation (CPU-only)
 ```bash
 python3 -m venv venv
 source venv/bin/activate
@@ -71,14 +59,50 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements-cpu.txt
 ```
 
+*(Note: For GPU execution, install standard CUDA PyTorch: `pip install torch torchvision torchaudio`)*
+
 ### 2. Download Models
+Run the downloader script to fetch model weights:
 ```bash
 python download_model.py
+# Select Qwen2 1.5B or Qwen2.5 32B
 ```
 
-### 3. Run Long-Context Inference (Release V4)
+### 3. Prepare Context
+Extract and reconstruct clean text from biochemical or biomedical PDFs (e.g. textbook chapters or articles):
+```bash
+python extract_pdf.py articles/your_paper.pdf data/processed_context.txt
+```
 
-#### Example A: Qwen2.5-32B Large Model Execution (CPU / NUMA Accelerated)
+### 4. Run Inference
+
+#### Standard Execution (Classic Usage):
+Launch the inference engine on single context documents:
+```bash
+python code/scripts/inference_ris_v4.py \
+  --model_class qwen2 \
+  --window 65536 \
+  --context_files data/processed_context.txt \
+  --density 0.05 \
+  --n_seeds 1
+```
+
+#### Key Arguments:
+- `--window`: Context window size in tokens.
+- `--density`: Active attention density fraction (e.g., `0.01` for 1%, `0.05` for 5%).
+- `--n_seeds`: Number of stochastically projected masks to ensemble.
+- `--save_graph`: Exports the attention topology to a `.dot` file.
+- `--model_class`: Model family or alias (`qwen2`, `qwen2.5-32b`, `qwen2.5-coder-32b`, `qwen2.5-14b`, `qwen2.5-7b`, `tinyllama`).
+- `--bypass_gen_map`: Bypasses token-by-token decoding index map allocation to save ~3 GB static RAM during evaluation.
+- `--prompt_file`: Path to a prompt file or batch QA JSON dataset.
+- `--output_file`: Destination file for generated responses or CSV results.
+
+---
+
+### 🌟 Advanced Release V4 Execution Examples
+
+#### Example A: Qwen2.5-32B Large Model Execution (NUMA Accelerated)
+Run large-scale 32-billion parameter models over multi-document contexts with streaming chunked prefill:
 ```bash
 numactl --interleave=all python code/scripts/inference_ris_v4.py \
   --model_class qwen2.5-32b \
@@ -93,7 +117,8 @@ numactl --interleave=all python code/scripts/inference_ris_v4.py \
   --output_file results/output_responses.txt
 ```
 
-#### Example B: Qwen2 (1.5B) Fast GPU / CPU Benchmark Sweep
+#### Example B: Batch Evaluation on Multiple-Choice Datasets
+Run discriminative logit scoring across structured JSON datasets with isolated per-question KV-cache cropping:
 ```bash
 python code/scripts/inference_ris_v4.py \
   --model_class qwen2 \
@@ -106,20 +131,21 @@ python code/scripts/inference_ris_v4.py \
   --output_file results/benchmark_results.csv
 ```
 
-#### Key Arguments:
-- `--model_class`: Model alias (`qwen2.5-32b`, `qwen2.5-coder-32b`, `qwen2.5-14b`, `qwen2.5-7b`, `qwen2`, `tinyllama`).
-- `--window`: Context window size in tokens.
-- `--density`: Active attention density fraction (e.g., `0.01` for 1%, `0.02` for 2%).
-- `--n_seeds`: Number of stochastically projected masks to ensemble.
-- `--bypass_gen_map`: Bypasses token-by-token decoding index map allocation to save ~3 GB static RAM.
-- `--prompt_file`: Path to prompt file or batch QA JSON dataset.
-- `--output_file`: Destination file for generated text responses or CSV metrics.
+---
+
+## 📊 Visualization
+You can export the sparse attention topology with the `--save_graph` flag. Open the resulting `.dot` file in Graphviz or Gephi to inspect the attention retrieval maps.
+
+---
+
+## 📢 Release Notes & Changelog
+See [RELEASE_NOTES_V4.md](RELEASE_NOTES_V4.md) for full details on Release V4 capabilities, multi-scale model scaling, streaming prefill metrics, and memory optimization benchmarks.
 
 ---
 
 ## 📄 License & Citation
 
-The code is available under the MIT License. If you use this work, please cite the official arXiv paper:
+The code is available for scientific transparency and reproducibility under the MIT License. If you use this work, please cite the official arXiv paper:
 
 ```bibtex
 @misc{santos2026riskernelmodelagnosticarchitecturelongcontext,
