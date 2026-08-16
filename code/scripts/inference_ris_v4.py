@@ -102,8 +102,6 @@ def get_model_native_rope_limit(model_class, model_id=None):
     if 'tinyllama' in target or 'llama-1' in target or 'llama-1.1b' in target:
         return 2048
     if 'qwen' in target or 'coder' in target:
-        if '0.5b' in target or '1.5b' in target:
-            return 32768
         return 131072
     return 32768
 
