@@ -297,12 +297,15 @@ def main():
                     
                     print(f"[EVALUATING] Running QA against base cache (Allocated: {allocated_tokens} tokens)")
                     for qa in tqdm(qa_data, desc="QA Eval"):
-                        q_pos = qa["answer_token_position"]
+                        q_pos = qa.get("answer_token_position", None)
                         
                         # Anti-Blindness Check
                         if w == 0:
                             pos_met = False
                             # In baseline, we evaluate all questions to get the random/pretrained baseline accuracy
+                            evaluate_question = True
+                        elif q_pos is None:
+                            pos_met = True
                             evaluate_question = True
                         else:
                             pos_met = q_pos < (allocated_tokens * 0.85)
