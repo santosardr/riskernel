@@ -1,5 +1,6 @@
 # RIS-Kernel: A Model-Agnostic Architecture for Long-Context LLM Inference via Sparse Attention
 
+[![Hugging Face Space](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Space%20Demo-blue)](https://huggingface.co/spaces/santosardr/ris-kernel-demo)
 [![arXiv](https://img.shields.io/badge/arXiv-2607.21927-b31b1b.svg)](https://arxiv.org/abs/2607.21927)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20476759.svg)](https://doi.org/10.5281/zenodo.20476759)
 [![Code Ocean](https://img.shields.io/badge/Code%20Ocean-Capsule-blue)](https://doi.org/10.24433/CO.0351350.v1)
@@ -30,7 +31,7 @@ We utilize **Qwen2-1.5B** as a primary Proof of Concept (PoC), demonstrating tha
 
 This implementation is optimized for **CPU-only execution** on commodity academic hardware (standard workstations or departmental servers) while remaining fully compatible with **GPU environments (CUDA / PyTorch GPU)**:
 
-- **GPU Acceleration**: RIS-Kernel drops peak VRAM at 40,000 tokens from **36.2 GB down to ~9.4 GB** (-75% reduction), allowing 40k+ context windows to run on single cloud/consumer GPUs (e.g., NVIDIA T4 15 GB on Google Colab or Kaggle) with generation speeds of **multiple tokens per second**.
+- **GPU Acceleration**: RIS-Kernel drops peak VRAM at 40,000 tokens from **36.2 GB down to ~9.4 GB** (-75% reduction), allowing 40k+ context windows to run on single free cloud GPUs (e.g., NVIDIA T4 15 GB on Google Colab or Kaggle) with generation speeds of **multiple tokens per second**.
 - **CPU Execution**:
   - **RAM Requirements**: ~16–32 GB RAM for 1.5B models; ~64–128 GB RAM for 32B models.
   - **NUMA Acceleration**: On multi-socket Xeon servers, prefix commands with `numactl --interleave=all`.
@@ -51,7 +52,23 @@ This implementation is optimized for **CPU-only execution** on commodity academi
 
 ## 🚀 Getting Started
 
-### 1. Installation (CPU-only)
+### 🌐 1. Try Live Without Installing (Hugging Face, Colab & Kaggle)
+
+If you want to experiment with RIS-Kernel immediately without setting up a local environment or installing any software, try these zero-install options:
+
+1. **🤗 Hugging Face Space Live Web Demo (First Option)**:  
+   Try the interactive web interface directly in your browser:  
+   👉 **[Hugging Face Space Demo](https://huggingface.co/spaces/santosardr/ris-kernel-demo)**
+
+2. **⚡ Free Cloud Notebooks with 15 GB GPUs (Google Colab & Kaggle)**:  
+   Run RIS-Kernel on free cloud T4 GPUs (15 GB VRAM) with zero installation required:
+   - **Google Colab (Instant Benchmark)**: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1P83WXQ5YztDsH9mQnIumGtAQ3udLwpTs?usp=sharing)
+   - **Google Colab (Upload Your Own PDFs)**: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/11KmX2KyZXoxlISUpKVkxFfSETVz3NsSO?usp=sharing)
+   - **Kaggle Notebooks (Dual GPU / 30GB CPU RAM)**: [![Open In Kaggle](https://kaggle.com/static/images/open-in-kaggle.svg)](https://www.kaggle.com/code/santosardr/ris-kernel-upload-your-self-kaggle-ipynb)
+
+---
+
+### 💻 2. Local Installation (CPU-only)
 ```bash
 python3 -m venv venv
 source venv/bin/activate
@@ -61,20 +78,20 @@ pip install -r requirements-cpu.txt
 
 *(Note: For GPU execution, install standard CUDA PyTorch: `pip install torch torchvision torchaudio`)*
 
-### 2. Download Models
+### 3. Download Models
 Run the downloader script to fetch model weights:
 ```bash
 python download_model.py
 # Select Qwen2 1.5B or Qwen2.5 32B
 ```
 
-### 3. Prepare Context
+### 4. Prepare Context
 Extract and reconstruct clean text from biochemical or biomedical PDFs (e.g. textbook chapters or articles):
 ```bash
 python extract_pdf.py articles/your_paper.pdf data/processed_context.txt
 ```
 
-### 4. Run Inference
+### 5. Run Inference
 
 #### Standard Execution (Classic Usage):
 Launch the inference engine on single context documents:
