@@ -11,7 +11,7 @@ import csv
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 try:
-    from inference_ris_v3 import load_ris_model, ARTICLES_DIR
+    from inference_ris_v4 import load_ris_model, ARTICLES_DIR
 except ImportError as e:
     import traceback
     print("=== IMPORT ERROR TRACEBACK ===")
