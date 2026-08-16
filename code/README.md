@@ -11,7 +11,7 @@ This directory replicates the structured environment required for running the RI
     *   `run`: The bash entrypoint executed by Code Ocean.
     *   `scripts/`: Contains the core inference and sparse attention scripts.
         *   `scripts/ris_attention.py`: Core RIS sparse attention logic.
-        *   `scripts/inference_ris_v3.py`: LLM loading, configuration, and inference wrapper.
+        *   `scripts/inference_ris_v4.py`: LLM loading, configuration, and inference wrapper.
         *   `scripts/benchmark/run_benchmark.py`: Grid sweep script for context windows and densities.
         *   `scripts/benchmark/results_64.csv` & `results_structural_sweet_spot_64.csv`: Pre-cached historical benchmarks.
         *   `scripts/benchmark32/results_baseline_32k.csv`: Pre-cached 32k context benchmarks.
