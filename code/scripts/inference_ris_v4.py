@@ -1170,9 +1170,51 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
                     sys.stdout.flush()
             streamer = FastFlushingStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
 
-            with torch.no_grad():
-                generate_outputs = model.generate(
-                    input_ids=input_ids,
+            if is_mc:
+                opts_list = item.get('options', [])
+                mc_prompt = f"\n\nQuestion: {q_str}\n\nOptions:\n"
+                for opt in opts_list:
+                    mc_prompt += f"{opt}\n"
+                mc_prompt += "\nRead the text carefully. If the information is present in the text, select the specific option. Only choose E if the information is absolutely missing.\nAnswer: "
+
+                # Tokenize MC prompt
+                mc_inputs = tokenizer(mc_prompt, return_tensors="pt", add_special_tokens=False).to(model.device)
+                mc_input_ids = mc_inputs['input_ids']
+
+                with torch.no_grad():
+                    mc_outputs = model(
+                        input_ids=mc_input_ids,
+                        past_key_values=past_key_values,
+                        use_cache=True
+                    )
+
+                next_token_logits = mc_outputs.logits[0, -1, :]
+                options = ["A", "B", "C", "D", "E"]
+                probs = {}
+                for opt in options:
+                    tok_id = tokenizer.convert_tokens_to_ids(opt)
+                    if tok_id is None or tok_id == tokenizer.unk_token_id:
+                        enc = tokenizer.encode(opt, add_special_tokens=False)
+                        tok_id = enc[0] if enc else None
+                    if tok_id:
+                        probs[opt] = next_token_logits[tok_id].item()
+                    else:
+                        probs[opt] = float('-inf')
+
+                prob_tensor = torch.tensor(list(probs.values()))
+                softmax_probs = torch.nn.functional.softmax(prob_tensor, dim=0).tolist()
+                normalized_probs = {options[i]: softmax_probs[i] for i in range(5)}
+                predicted_option = max(normalized_probs, key=normalized_probs.get)
+                expected_option = item.get('correct_option', 'N/A')
+                is_correct = (predicted_option == expected_option)
+
+                response_text = f"{predicted_option} (Prob: {normalized_probs[predicted_option]:.4f}) | Expected: {expected_option} | Correct: {is_correct}"
+                print(response_text)
+                all_responses.append({"question_id": item.get('id', q_idx), "predicted": predicted_option, "expected": expected_option, "correct": is_correct, "probs": normalized_probs})
+            else:
+                with torch.no_grad():
+                    generate_outputs = model.generate(
+                        input_ids=input_ids,
                     past_key_values=past_key_values,
                     attention_mask=attention_mask,
                     position_ids=position_ids,
