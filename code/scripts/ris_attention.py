@@ -285,6 +285,12 @@ def ris_core_attention_logic(module, query, key, value, attention_mask, scaling)
             key_sel = key[:, :, valid_indices, :]
             val_sel = value[:, :, valid_indices, :]
             
+            num_kv_heads = key_sel.shape[1]
+            n_rep = num_heads // num_kv_heads
+            if n_rep > 1:
+                key_sel = repeat_kv(key_sel, n_rep)
+                val_sel = repeat_kv(val_sel, n_rep)
+            
             attn_weights = torch.matmul(query, key_sel.transpose(-1, -2)) / (head_dim ** 0.5)
             attn_weights = torch.softmax(attn_weights, dim=-1, dtype=torch.float32).to(query.dtype)
             attn_output = torch.matmul(attn_weights, val_sel)
