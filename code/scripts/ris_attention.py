@@ -290,8 +290,13 @@ def ris_core_attention_logic(module, query, key, value, attention_mask, scaling)
                 stoch_indices = _ACTIVE_INDEX_MAP[row_idx] 
                 stoch_valid   = _ACTIVE_VALID_MASK[row_idx]
                 stoch_union = torch.unique(stoch_indices[stoch_valid])
-            elif _MASTER_RIS_MASK is not None and row_idx < _MASTER_RIS_MASK.shape[0]:
-                stoch_union = torch.where(_MASTER_RIS_MASK[row_idx])[0].to(torch.int32)
+            elif _MASTER_RIS_MASK is not None:
+                # Use the prefill boolean mask; clamp both row and col to kv_seq_len
+                # so we never reference KV positions beyond the actual cache
+                safe_row = min(row_idx, _MASTER_RIS_MASK.shape[0] - 1)
+                safe_col = min(kv_seq_len, _MASTER_RIS_MASK.shape[1])
+                row_mask = _MASTER_RIS_MASK[safe_row, :safe_col]
+                stoch_union = torch.where(row_mask)[0].to(torch.int32)
             else:
                 stoch_union = torch.arange(max(0, row_idx - _RIS_LOCAL_WINDOW), kv_seq_len, device=query.device, dtype=torch.int32)
             _GENERATION_STOCH_ANCHOR = stoch_union
