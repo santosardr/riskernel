@@ -1208,9 +1208,9 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
                 expected_option = item.get('correct_option', 'N/A')
                 is_correct = (predicted_option == expected_option)
 
-                response_text = f"{predicted_option} (Prob: {normalized_probs[predicted_option]:.4f}) | Expected: {expected_option} | Correct: {is_correct}"
-                print(response_text)
-                all_responses.append({"question_id": item.get('id', q_idx), "predicted": predicted_option, "expected": expected_option, "correct": is_correct, "probs": normalized_probs})
+                res_line = f"PERGUNTA {q_idx}: {predicted_option} (Prob: {normalized_probs[predicted_option]:.4f}) | Expected: {expected_option} | Correct: {is_correct}"
+                print(res_line)
+                all_responses.append(res_line)
             else:
                 with torch.no_grad():
                     generate_outputs = model.generate(
