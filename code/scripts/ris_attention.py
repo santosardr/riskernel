@@ -300,7 +300,12 @@ def ris_core_attention_logic(module, query, key, value, attention_mask, scaling)
         local_range = torch.arange(local_start, kv_seq_len, device=query.device, dtype=torch.int32)
         
         # Final Fusion: Stochastic Context + Short Term Dynamic
-        union_indices = torch.unique(torch.cat([stoch_union, local_range]))
+        step_key = (row_idx, kv_seq_len)
+        if step_key in _STEP_UNION_CACHE:
+            union_indices = _STEP_UNION_CACHE[step_key]
+        else:
+            union_indices = torch.unique(torch.cat([stoch_union, local_range]))
+            _STEP_UNION_CACHE[step_key] = union_indices
         
         union_len = union_indices.shape[0]
         union_indices_clamped = union_indices.clamp(min=0, max=kv_seq_len - 1).to(torch.long)

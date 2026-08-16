@@ -13,6 +13,22 @@ from peft import PeftModel
 from tqdm import tqdm
 from ris_attention import replace_attention_with_ris
 
+# Configure TMPDIR for HuggingFace downloads to prevent /tmp disk exhaustion
+if 'TMPDIR' not in os.environ:
+    if os.path.exists('/galaxy/work/anderson/download/tmp'):
+        os.environ['TMPDIR'] = '/galaxy/work/anderson/download/tmp'
+    else:
+        hf_cache = os.path.expanduser('~/.cache/huggingface')
+        tmp_dir = os.path.join(hf_cache, 'tmp')
+        os.makedirs(tmp_dir, exist_ok=True)
+        os.environ['TMPDIR'] = tmp_dir
+
+import tempfile
+import json
+tempfile.tempdir = os.environ['TMPDIR']
+
+
+
 # Memory Bus Optimization (V9.1)
 if "--threads" in sys.argv:
     try:
@@ -36,8 +52,65 @@ RISKERNEL_ROOT = os.path.dirname(BASE_DIR)
 # BASE CONFIGURATION
 TINYLLAMA_BASE_DIR = os.path.join(RISKERNEL_ROOT, "models")
 QWEN2_MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
+QWEN2_5_32B_MODEL_ID = "Qwen/Qwen2.5-32B-Instruct"
+QWEN2_5_CODER_32B_MODEL_ID = "Qwen/Qwen2.5-Coder-32B-Instruct"
+QWEN2_5_14B_MODEL_ID = "Qwen/Qwen2.5-14B-Instruct"
+QWEN2_5_7B_MODEL_ID = "Qwen/Qwen2.5-7B-Instruct"
 ORIGINAL_TINYLLAMA_MODEL_ID = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
 TRAINING_MODELS_DIR = os.path.join(RISKERNEL_ROOT, "models")
+
+
+
+MODEL_ALIASES = {
+    "qwen2.5-32b": QWEN2_5_32B_MODEL_ID,
+    "qwen2.5-32b-instruct": QWEN2_5_32B_MODEL_ID,
+    "qwen-32b": QWEN2_5_32B_MODEL_ID,
+    "32b": QWEN2_5_32B_MODEL_ID,
+    "qwen2.5-coder-32b": QWEN2_5_CODER_32B_MODEL_ID,
+    "qwen2.5-coder-32b-instruct": QWEN2_5_CODER_32B_MODEL_ID,
+    "coder-32b": QWEN2_5_CODER_32B_MODEL_ID,
+    "qwen-coder-32b": QWEN2_5_CODER_32B_MODEL_ID,
+    "qwen2.5-14b": QWEN2_5_14B_MODEL_ID,
+    "qwen2.5-14b-instruct": QWEN2_5_14B_MODEL_ID,
+    "qwen2.5-7b": QWEN2_5_7B_MODEL_ID,
+    "qwen2.5-7b-instruct": QWEN2_5_7B_MODEL_ID,
+    "qwen2.5-1.5b": QWEN2_MODEL_ID,
+    "qwen2": QWEN2_MODEL_ID,
+    "tinyllama": ORIGINAL_TINYLLAMA_MODEL_ID,
+}
+
+
+def resolve_model_id(model_class, base_model_path=None):
+    if base_model_path:
+        return base_model_path
+    key = str(model_class).strip().lower()
+    if key in MODEL_ALIASES:
+        return MODEL_ALIASES[key]
+    if "/" in str(model_class) or os.path.exists(str(model_class)):
+        return model_class
+    return QWEN2_MODEL_ID
+
+
+def get_model_native_rope_limit(model_class, model_id=None):
+    """
+    Returns native max position embeddings limit before requiring RoPE scaling.
+    - TinyLlama (1.1B): 2048
+    - Qwen 2.5 0.5B / 1.5B: 32768
+    - Qwen 2.5 (3B, 7B, 14B, 32B, 72B): 131072 (128k) native theta support
+    """
+    target = f"{model_class} {model_id or ''}".lower()
+    if 'tinyllama' in target or 'llama-1' in target or 'llama-1.1b' in target:
+        return 2048
+    if 'qwen' in target or 'coder' in target:
+        if '0.5b' in target or '1.5b' in target:
+            return 32768
+        return 131072
+    return 32768
+
+def is_qwen_model(model_class, model_id=None):
+    mc = str(model_class).lower()
+    mi = str(model_id or "").lower()
+    return ('qwen' in mc or 'coder' in mc or mc in MODEL_ALIASES or 'qwen' in mi or 'coder' in mi)
 
 # CODE OCEAN (CO) ENVIRONMENT DETECTION
 IS_CO = os.path.exists("/code") or os.path.exists("/data") or os.path.exists("/results")
@@ -199,35 +272,51 @@ class Spinner:
 
 def load_ris_model(max_length=65536, selected_dtype="float32", model_class='qwen2', density=0.03, base_model_path=None, pure_ris=False, apply_rope=True, rope_type="linear", seed=42, local_window=1024, n_seeds=30, needs_graph=False, global_window=256, b_max=2048, ris_mode='stochastic', disable_ris=False, bypass_generation_map=False):
     from ris_attention import replace_attention_with_ris
+
+# Configure TMPDIR for HuggingFace downloads to prevent /tmp disk exhaustion
+
+
+
     from transformers import AutoConfig
-    
-    if model_class == 'qwen2':
-        model_id = QWEN2_MODEL_ID if not base_model_path else base_model_path
-    else:
-        model_id = "TinyLlama/TinyLlama-1.1B-Chat-v1.0" if not base_model_path else base_model_path
-    
+
+    model_id = resolve_model_id(model_class, base_model_path)
+    is_qwen = is_qwen_model(model_class, model_id)
+
     print(f"[1/4] Loading Tokenizer... ({model_id})")
-    tokenizer = AutoTokenizer.from_pretrained(model_id, local_files_only=True)
-    
+    try:
+        tokenizer = AutoTokenizer.from_pretrained(model_id, local_files_only=True)
+    except Exception:
+        print(f"[INFO] Local tokenizer not found for {model_id}. Loading / downloading online...")
+        tokenizer = AutoTokenizer.from_pretrained(model_id, local_files_only=False)
+
     print(f"[2/4] Configuring RoPE Automation...")
-    config = AutoConfig.from_pretrained(model_id, local_files_only=True)
-    if selected_dtype == "float32":
+    try:
+        config = AutoConfig.from_pretrained(model_id, local_files_only=True)
+    except Exception:
+        config = AutoConfig.from_pretrained(model_id, local_files_only=False)
+
+    if selected_dtype == "float32" and '32b' in str(model_id).lower():
+        print('[INFO] Auto-selecting bfloat16 for 32B model to fit in RAM (CPU stability)...')
+        current_dtype = torch.bfloat16
+    elif selected_dtype == "float32":
         current_dtype = torch.float32
     elif selected_dtype == "bfloat16":
         current_dtype = torch.bfloat16
     else:
         current_dtype = torch.float16
-    
-    native_limit = getattr(config, "max_position_embeddings", 2048 if model_class == 'tinyllama' else 32768)
+
+    native_limit = get_model_native_rope_limit(model_class, model_id)
+    if max_length and max_length > getattr(config, "max_position_embeddings", 32768):
+        config.max_position_embeddings = max_length
+
     if apply_rope and max_length and max_length > native_limit:
         rope_factor = max_length / native_limit
-        print(f"--- WARNING: Applying RoPE Scaling ({rope_type}, factor {rope_factor:.2f}) for {max_length} tokens ---")
-        if model_class == 'qwen2':
+        print(f"--- WARNING: Applying RoPE Scaling ({rope_type}, factor {rope_factor:.2f}) for {max_length} tokens (Native limit: {native_limit}) ---")
+        if is_qwen:
             if not hasattr(config, "rope_parameters") or config.rope_parameters is None:
                 config.rope_parameters = {"rope_theta": 1000000.0, "rope_type": "default"}
             config.rope_parameters["rope_type"] = rope_type
             config.rope_parameters["factor"] = float(rope_factor)
-            config.max_position_embeddings = max_length
         else:
             if not hasattr(config, "rope_theta") or config.rope_theta is None:
                 config.rope_theta = 10000.0
@@ -237,20 +326,32 @@ def load_ris_model(max_length=65536, selected_dtype="float32", model_class='qwen
                 config.rope_scaling = {"rope_type": rope_type, "factor": float(rope_factor), "original_max_position_embeddings": native_limit, "attention_factor": attention_factor}
             else:
                 config.rope_scaling = {"rope_type": rope_type, "factor": float(rope_factor), "original_max_position_embeddings": native_limit}
-            config.max_position_embeddings = max_length
-    elif max_length and max_length > native_limit:
-        print(f"--- INFO: Running with Native RIS Mapping for {max_length} tokens without explicit RoPE ---")
-        config.max_position_embeddings = max_length
+    else:
+        print(f"--- INFO: Running Native Attention/RoPE (Native limit: {native_limit}) for {max_length} tokens without scaling ---")
+        if is_qwen and hasattr(config, "rope_parameters") and config.rope_parameters:
+            config.rope_parameters["rope_type"] = "default"
+            config.rope_parameters.pop("factor", None)
 
     print(f"[3/4] Loading Base Weights in {current_dtype}...")
-    base_model = AutoModelForCausalLM.from_pretrained(
-        model_id,
-        config=config,
-        torch_dtype=current_dtype,
-        low_cpu_mem_usage=True,
-        trust_remote_code=True,
-        local_files_only=True
-    )
+    try:
+        base_model = AutoModelForCausalLM.from_pretrained(
+            model_id,
+            config=config,
+            torch_dtype=current_dtype,
+            low_cpu_mem_usage=True,
+            trust_remote_code=True,
+            local_files_only=True
+        )
+    except Exception:
+        print(f"[INFO] Local weights for {model_id} not found. Downloading from Hugging Face...")
+        base_model = AutoModelForCausalLM.from_pretrained(
+            model_id,
+            config=config,
+            torch_dtype=current_dtype,
+            low_cpu_mem_usage=True,
+            trust_remote_code=True,
+            local_files_only=False
+        )
 
     if disable_ris:
         print("[4/4] RIS Bypassed (Running Native Dense Attention)...")
@@ -549,7 +650,7 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
         print(f"[SYSTEM] Base Memory detected: {base_hash}. Restoring state...")
         t_load = time.time()
         try:
-            past_key_values = torch.load(cache_path, weights_only=False)
+            past_key_values = torch.load(cache_path, weights_only=False, mmap=True)
             # Try to load specific geometry for these seeds
             if os.path.exists(ris_cache_path):
                 load_ris_state(ris_cache_path, device=model.device, density=density, b_max=b_max, ris_mode=ris_mode)
@@ -572,7 +673,8 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
     )
 
     # 1. PREFILL SYSTEM PROMPT (Hybrid Architecture V4.7)
-    if model_class == 'qwen2':
+    is_qwen = is_qwen_model(model_class)
+    if is_qwen:
         messages = [{"role": "system", "content": f"{SYSTEM_PROMPT}\n\nKNOWLEDGE BASE:\n{initial_context}" if initial_context else SYSTEM_PROMPT}]
         system_text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
     else:
@@ -652,7 +754,7 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
                 continue
 
             # 2. APPEND USER INPUT
-            if model_class == 'qwen2':
+            if is_qwen:
                 prefix = "<|im_start|>user\n"
                 suffix = "<|im_end|>\n<|im_start|>assistant\n"
                 user_text = f"{prefix}{user_input}{suffix}"
@@ -691,7 +793,7 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
 
             # Stop Criteria (Guardrails V6.0)
             stop_ids = [tokenizer.eos_token_id]
-            if model_class == 'qwen2':
+            if is_qwen:
                 stop_ids.extend([151644, 151645])
             
             # 1. ID-based Stop (Basic)
@@ -710,7 +812,11 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
             print(f"Response: ", end="", flush=True)
             
             from transformers import TextStreamer
-            streamer = TextStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
+            class FastFlushingStreamer(TextStreamer):
+                def on_finalized_text(self, text: str, stream_end: bool = False):
+                    super().on_finalized_text(text, stream_end=stream_end)
+                    sys.stdout.flush()
+            streamer = FastFlushingStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
 
             with torch.no_grad():
                 generate_outputs = model.generate(
@@ -719,7 +825,7 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
                     attention_mask=attention_mask,
                     position_ids=position_ids,
                     max_new_tokens=512,
-                    do_sample=True,
+                    do_sample=(temp > 0),
                     temperature=temp,
                     top_k=top_k,
                     top_p=top_p,
@@ -774,6 +880,111 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
             break
 
 
+
+def _pt_words_to_digits(text: str) -> str:
+    """Convert Portuguese number words to Arabic digits.
+
+    Works by splitting on whitespace, collecting spans of number tokens
+    (so full words like 'novecentos' are matched exactly, never confused
+    with shorter prefixes like 'nove'), then parsing each span.
+    """
+    import re
+
+    ONES = {
+        'zero':0,'um':1,'uma':1,'dois':2,'duas':2,'tres':3,'tres':3,
+        'quatro':4,'cinco':5,'seis':6,'sete':7,'oito':8,'nove':9,
+        'dez':10,'onze':11,'doze':12,'treze':13,'catorze':14,'quatorze':14,
+        'quinze':15,'dezesseis':16,'dezessete':17,'dezoito':18,'dezenove':19,
+    }
+    TENS = {
+        'vinte':20,'trinta':30,'quarenta':40,'cinquenta':50,
+        'sessenta':60,'setenta':70,'oitenta':80,'noventa':90,
+    }
+    HUNDREDS = {
+        'cem':100,'cento':100,'duzentos':200,'duzentas':200,
+        'trezentos':300,'trezentas':300,'quatrocentos':400,'quatrocentas':400,
+        'quinhentos':500,'quinhentas':500,'seiscentos':600,'seiscentas':600,
+        'setecentos':700,'setecentas':700,'oitocentos':800,'oitocentas':800,
+        'novecentos':900,'novecentas':900,
+    }
+    NUM_WORDS  = set(list(ONES) + list(TENS) + list(HUNDREDS) + ['mil'])
+    DECIMAL_WD = {'virgula', 'virgula'}  # no accent variant handled via .lower()
+    CONNECTOR  = {'e'}
+
+    def parse_int(words):
+        result, cur = 0, 0
+        for w in words:
+            if w in CONNECTOR: continue
+            if w in HUNDREDS:  cur += HUNDREDS[w]
+            elif w in TENS:    cur += TENS[w]
+            elif w in ONES:    cur += ONES[w]
+            elif w == 'mil':
+                result += (cur if cur else 1) * 1000
+                cur = 0
+        return result + cur
+
+    # Split preserving whitespace groups
+    pieces = re.split(r'(\s+)', text)   # [word, space, word, space, ...]
+    result = []
+    i = 0
+    while i < len(pieces):
+        raw   = pieces[i]
+        token = raw.lower().rstrip('.,;:')   # normalise for lookup
+
+        # Decimal variant with accent
+        is_decimal = (token in DECIMAL_WD or token in ('virgula', 'vírgula',
+                                                         'vírgula', 'vírgula'))
+
+        if token in NUM_WORDS or is_decimal:
+            # --- collect a number span ---
+            span     = []         # semantic tokens
+            last_sig = i          # index of last NUM/DECIMAL piece
+            j = i
+
+            while j < len(pieces):
+                p  = pieces[j]
+                pl = p.lower().rstrip('.,;:')
+                is_dec_j = pl in ('virgula', 'vírgula', 'vírgula', 'vírgula')
+                if pl in NUM_WORDS or is_dec_j:
+                    span.append('DECIMAL' if is_dec_j else pl)
+                    last_sig = j
+                elif pl in CONNECTOR:
+                    span.append(pl)
+                elif p.strip() == '':
+                    pass  # skip intra-span whitespace
+                else:
+                    break
+                j += 1
+
+            # Trim trailing connectors (they belong to the next clause)
+            while span and span[-1] in CONNECTOR:
+                span.pop()
+                # roll last_sig back to previous significant piece
+                k = last_sig - 1
+                while k >= i and pieces[k].strip() == '':
+                    k -= 1
+                last_sig = k if k >= i else i
+
+            # Parse collected span
+            dec_idx = span.index('DECIMAL') if 'DECIMAL' in span else -1
+            if dec_idx >= 0:
+                int_val = parse_int(span[:dec_idx])
+                dec_val = parse_int(span[dec_idx+1:])
+                result.append(f"{int_val}.{dec_val}")
+            else:
+                result.append(str(parse_int(span)))
+
+            # Preserve any trailing spaces between last_sig and j
+            for k in range(last_sig + 1, j):
+                result.append(pieces[k])
+            i = j
+        else:
+            result.append(raw)
+            i += 1
+
+    return ''.join(result)
+
+
 def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, initial_context="", prompt="", system_prompt_override=None, temp=0.2, top_k=50, top_p=0.9, version="V5.9-Ultimate", repetition_penalty=1.1, model_class='qwen2', n_seeds=30, density=0.03, b_max=2048, ris_mode='stochastic', max_new_tokens=1024, output_file=None):
     if system_prompt_override:
         SYSTEM_PROMPT = system_prompt_override
@@ -786,7 +997,8 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
         )
 
     # 1. PREFILL SYSTEM PROMPT
-    if model_class == 'qwen2':
+    is_qwen = is_qwen_model(model_class)
+    if is_qwen:
         messages = [{"role": "system", "content": f"{SYSTEM_PROMPT}\n\nKNOWLEDGE BASE:\n{initial_context}" if initial_context else SYSTEM_PROMPT}]
         system_text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
     else:
@@ -820,7 +1032,7 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
         print(f"[SYSTEM] Base Memory detected: {base_hash}. Restoring state...")
         t_load = time.time()
         try:
-            past_key_values = torch.load(cache_path, weights_only=False)
+            past_key_values = torch.load(cache_path, weights_only=False, mmap=True)
             if os.path.exists(ris_cache_path):
                 load_ris_state(ris_cache_path, device=model.device, density=density, b_max=b_max, ris_mode=ris_mode)
             else:
@@ -860,12 +1072,224 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
         torch.save(past_key_values, cache_path)
         save_ris_state(ris_cache_path)
 
-    # Clean coordination cache
+    # Native multi-question batching or single prompt handling
+    import re
     from ris_attention import clear_coordination_cache
+    
+    base_past_key_values = past_key_values
+    base_curr_len = curr_len
+
+    # Check if prompt is a JSON file or contains JSON QA list
+    is_json = False
+    json_questions = []
+    if prompt:
+        try:
+            parsed = json.loads(prompt)
+            if isinstance(parsed, list) and len(parsed) > 0 and 'question' in parsed[0]:
+                is_json = True
+                json_questions = parsed
+        except Exception:
+            pass
+
+    if is_json:
+        print(f"\n[SYSTEM] Native JSON Batch QA Mode: Found {len(json_questions)} questions.")
+        all_responses = []
+
+        # --- ROOT FIX: Use official DynamicCache.crop() API to reset per question ---
+        # New Transformers API: cache.layers[i].keys / .values (no key_cache attribute).
+        # crop(-n) removes n tokens from the end of every layer in-place.
+        # We snapshot the base seq length ONCE and crop back to it before each question.
+        _base_seq_len = base_past_key_values.get_seq_length()
+
+        for q_idx, item in enumerate(json_questions, 1):
+            clear_coordination_cache()
+            curr_len = base_curr_len
+
+            # Restore cache to base state: remove any tokens added by previous question
+            _excess = base_past_key_values.get_seq_length() - _base_seq_len
+            if _excess > 0:
+                base_past_key_values.crop(-_excess)   # negative = remove N from end (new API)
+            past_key_values = base_past_key_values
+
+            q_str = item['question']
+            gt_str = item.get('ground_truth', 'N/A')
+
+            if is_qwen:
+                user_text = (
+                    f"<|im_start|>user\n{q_str}<|im_end|>\n"
+                    f"<|im_start|>assistant\n"
+                )
+            else:
+                user_text = f"\nBiochemist's Question: {q_str}\nScientific Oracle Response: "
+
+            user_inputs = tokenizer(user_text, return_tensors="pt", add_special_tokens=False).to(model.device)
+            input_ids = user_inputs['input_ids']
+            batch_size = input_ids.shape[0]
+            new_len = input_ids.shape[1]
+            total_len = curr_len + new_len
+
+            position_ids = torch.arange(curr_len, total_len, device=model.device).unsqueeze(0)
+            attention_mask = torch.ones((batch_size, total_len), device=model.device, dtype=torch.long)
+
+            stop_ids = [tokenizer.eos_token_id]
+            if is_qwen:
+                stop_ids.extend([151644, 151645])
+            id_stop = StopOnTokens(stop_ids)
+            stopping_criteria = StoppingCriteriaList([id_stop])
+
+            print(f"\n--- [PERGUNTA {q_idx}/{len(json_questions)}] ---")
+            print(f"Q: {q_str[:90]}...")
+            print("Response: ", end="", flush=True)
+
+            # --- Question-Aware Anchor (Per-Question Document Retrieval) ---
+            # Pre-compute anchor as UNION of all question token positions,
+            # so each question's keywords point to the relevant document region.
+            import ris_attention as _ra
+            if _ra._ACTIVE_INDEX_MAP is not None:
+                q_start = curr_len
+                q_end = min(total_len - 1, _ra._ACTIVE_INDEX_MAP.shape[0] - 1)
+                if q_start <= q_end:
+                    q_range = torch.arange(q_start, q_end + 1, dtype=torch.long)
+                    q_indices = _ra._ACTIVE_INDEX_MAP[q_range]  # (q_len, n_seeds, w)
+                    q_valid = _ra._ACTIVE_VALID_MASK[q_range]   # (q_len, n_seeds, w)
+                    _ra._GENERATION_STOCH_ANCHOR = torch.unique(q_indices[q_valid])
+
+            from transformers import TextStreamer
+            class FastFlushingStreamer(TextStreamer):
+                def on_finalized_text(self, text: str, stream_end: bool = False):
+                    super().on_finalized_text(text, stream_end=stream_end)
+                    sys.stdout.flush()
+            streamer = FastFlushingStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
+
+            with torch.no_grad():
+                generate_outputs = model.generate(
+                    input_ids=input_ids,
+                    past_key_values=past_key_values,
+                    attention_mask=attention_mask,
+                    position_ids=position_ids,
+                    max_new_tokens=80,
+                    do_sample=(temp > 0),
+                    temperature=temp,
+                    top_k=top_k,
+                    top_p=top_p,
+                    repetition_penalty=repetition_penalty,
+                    pad_token_id=tokenizer.eos_token_id,
+                    eos_token_id=tokenizer.eos_token_id,
+                    use_cache=True,
+                    stopping_criteria=stopping_criteria,
+                    streamer=streamer,
+                    return_dict_in_generate=True
+                )
+
+            gen_ids = generate_outputs.sequences[0]
+            new_tokens_produced = gen_ids[input_ids.shape[1]:]
+            response_text = tokenizer.decode(new_tokens_produced, skip_special_tokens=True).strip()
+
+            # --- Option A: Portuguese word-to-number post-processor ---
+            response_text = _pt_words_to_digits(response_text)
+
+            all_responses.append(f"PERGUNTA {q_idx}: {response_text}")
+
+        if output_file:
+            output_dir = os.path.dirname(output_file)
+            if output_dir:
+                os.makedirs(output_dir, exist_ok=True)
+            with open(output_file, 'w', encoding='utf-8') as f:
+                f.write("\n".join(all_responses) + "\n")
+            print(f"\n[SYSTEM] Saved {len(all_responses)} JSON batch responses to {output_file}")
+        return
+
+    if prompt and "[PERGUNTA" in prompt:
+        q_blocks = re.split(r'\[PERGUNTA\s+\d+\]', prompt)
+        questions = [q.strip() for q in q_blocks if q.strip()]
+        print(f"\n[SYSTEM] Native Multi-Question Batch Mode: Found {len(questions)} questions.")
+        all_responses = []
+
+        for q_idx, q_str in enumerate(questions, 1):
+            clear_coordination_cache()
+            past_key_values = base_past_key_values
+            curr_len = base_curr_len
+
+            # --- CRITICAL FIX: Crop DynamicCache back to base_curr_len ---
+            # Prevents previous question tokens from mutating KV-cache in-place!
+            if hasattr(past_key_values, 'key_cache') and hasattr(past_key_values, 'value_cache'):
+                for i in range(len(past_key_values.key_cache)):
+                    if past_key_values.key_cache[i].shape[2] > base_curr_len:
+                        past_key_values.key_cache[i] = past_key_values.key_cache[i][:, :, :base_curr_len, :]
+                    if past_key_values.value_cache[i].shape[2] > base_curr_len:
+                        past_key_values.value_cache[i] = past_key_values.value_cache[i][:, :, :base_curr_len, :]
+                if hasattr(past_key_values, '_seen_tokens'):
+                    past_key_values._seen_tokens = base_curr_len
+
+            if is_qwen:
+                user_text = f"<|im_start|>user\n{q_str}<|im_end|>\n<|im_start|>assistant\n"
+            else:
+                user_text = f"\nBiochemist's Question: {q_str}\nScientific Oracle Response: "
+
+            user_inputs = tokenizer(user_text, return_tensors="pt", add_special_tokens=False).to(model.device)
+            input_ids = user_inputs['input_ids']
+            batch_size = input_ids.shape[0]
+            new_len = input_ids.shape[1]
+            total_len = curr_len + new_len
+
+            position_ids = torch.arange(curr_len, total_len, device=model.device).unsqueeze(0)
+            attention_mask = torch.ones((batch_size, total_len), device=model.device, dtype=torch.long)
+
+            stop_ids = [tokenizer.eos_token_id]
+            if is_qwen:
+                stop_ids.extend([151644, 151645])
+            id_stop = StopOnTokens(stop_ids)
+            stopping_criteria = StoppingCriteriaList([id_stop])
+
+            print(f"\n--- [PERGUNTA {q_idx}/{len(questions)}] ---")
+            print(f"Response: ", end="", flush=True)
+
+            from transformers import TextStreamer
+            class FastFlushingStreamer(TextStreamer):
+                def on_finalized_text(self, text: str, stream_end: bool = False):
+                    super().on_finalized_text(text, stream_end=stream_end)
+                    sys.stdout.flush()
+            streamer = FastFlushingStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
+
+            with torch.no_grad():
+                generate_outputs = model.generate(
+                    input_ids=input_ids,
+                    past_key_values=past_key_values,
+                    attention_mask=attention_mask,
+                    position_ids=position_ids,
+                    max_new_tokens=80,
+                    do_sample=(temp > 0),
+                    temperature=temp,
+                    top_k=top_k,
+                    top_p=top_p,
+                    repetition_penalty=repetition_penalty,
+                    pad_token_id=tokenizer.eos_token_id,
+                    eos_token_id=tokenizer.eos_token_id,
+                    use_cache=True,
+                    stopping_criteria=stopping_criteria,
+                    streamer=streamer,
+                    return_dict_in_generate=True
+                )
+
+            gen_ids = generate_outputs.sequences[0]
+            new_tokens_produced = gen_ids[input_ids.shape[1]:]
+            response_text = tokenizer.decode(new_tokens_produced, skip_special_tokens=True).strip()
+            all_responses.append(f"PERGUNTA {q_idx}: {response_text}")
+
+        if output_file:
+            output_dir = os.path.dirname(output_file)
+            if output_dir:
+                os.makedirs(output_dir, exist_ok=True)
+            with open(output_file, 'w', encoding='utf-8') as f:
+                f.write("\n".join(all_responses) + "\n")
+            print(f"\n[SYSTEM] Saved {len(all_responses)} responses to {output_file}")
+        return
+
+    # Single Prompt Native Handling
     clear_coordination_cache()
 
     # Format user prompt
-    if model_class == 'qwen2':
+    if is_qwen:
         prefix = "<|im_start|>user\n"
         suffix = "<|im_end|>\n<|im_start|>assistant\n"
         user_text = f"{prefix}{prompt}{suffix}"
@@ -888,7 +1312,7 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
 
     # Stop Criteria
     stop_ids = [tokenizer.eos_token_id]
-    if model_class == 'qwen2':
+    if is_qwen:
         stop_ids.extend([151644, 151645])
     
     id_stop = StopOnTokens(stop_ids)
@@ -906,7 +1330,7 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
             attention_mask=attention_mask,
             position_ids=position_ids,
             max_new_tokens=max_new_tokens,
-            do_sample=True,
+            do_sample=(temp > 0),
             temperature=temp,
             top_k=top_k,
             top_p=top_p,
@@ -945,7 +1369,8 @@ def main():
     parser.add_argument("--temp", type=float, default=0.2, help="Generation temperature")
     parser.add_argument("--dtype", type=str, default="float32", help="Precision: float32 (Recommended for Haswell CPUs)")
     parser.add_argument("--context_files", type=str, default="", help="Comma-separated file list to inject. Ex: data/article.txt,data/lehninger.txt")
-    parser.add_argument("--model_class", type=str, default='qwen2', help="Model family to use (qwen2/tinyllama)")
+    parser.add_argument("--model_class", "--model_alias", type=str, default='qwen2', help="Model family or alias: qwen2, qwen2.5-32b, qwen2.5-coder-32b, qwen2.5-14b, qwen2.5-7b, tinyllama")
+    parser.add_argument("--model_name", "--model_id", type=str, default=None, help="Hugging Face Model ID or local path (e.g. Qwen/Qwen2.5-32B-Instruct)")
     parser.add_argument("--density", type=float, default=0.03, help="RIS mask density (default: 0.03)")
     parser.add_argument("--base_model_path", type=str, default=None, help="Custom path for the base model.")
     parser.add_argument("--pureris", action="store_true", default=False, help="Enable Pure RIS mode (stochastic). Disabled by default.")
@@ -1013,14 +1438,18 @@ def main():
         print("!"*60 + "\n")
 
     # --- AUTO-ROPE SCALING ACTIVATION ---
+    if args.model_name and not args.base_model_path:
+        args.base_model_path = args.model_name
+
+    is_qwen = is_qwen_model(args.model_class, args.base_model_path)
+    native_limit = get_model_native_rope_limit(args.model_class, args.base_model_path)
     total_capacity = args.window + args.chat_buffer
     if not args.apply_rope:
-        if args.model_class == 'tinyllama' and total_capacity > 2048:
-            print(f"[SYSTEM] Auto-RoPE: TinyLlama exceeds 2k native limit ({total_capacity}). Activating scaling...")
+        if total_capacity > native_limit:
+            print(f"[SYSTEM] Auto-RoPE: Model context ({total_capacity}) exceeds native limit ({native_limit}). Activating scaling...")
             args.apply_rope = True
-        elif args.model_class == 'qwen2' and total_capacity > 32768:
-            print(f"[SYSTEM] Auto-RoPE: Qwen2 exceeds 32k native limit ({total_capacity}). Activating scaling...")
-            args.apply_rope = True
+        else:
+            print(f"[SYSTEM] Native Context: {total_capacity} tokens fits within native limit ({native_limit}). RoPE linear scaling disabled.")
 
     if not hasattr(args, 'semantic_filter'):
         args.semantic_filter = True
@@ -1102,7 +1531,7 @@ def main():
             "Focus on concrete biochemical strategies over abstract generalizations. "
             "If requested for computational tools or code, provide the code implementation directly without introductory text."
         )
-        if args.model_class == 'qwen2':
+        if is_qwen:
             messages = [{"role": "system", "content": f"{SYSTEM_PROMPT}\n\nBASE DE CONHECIMENTO:\n{initial_context}" if initial_context else SYSTEM_PROMPT}]
             system_text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
         else:
