@@ -1,6 +1,6 @@
 # RIS-Kernel: A Model-Agnostic Architecture for Long-Context LLM Inference via Sparse Attention
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20476759.svg)](https://doi.org/10.5281/zenodo.20476759)
+[![arXiv](https://img.shields.io/badge/arXiv-2607.21927-b31b1b.svg)](https://arxiv.org/abs/2607.21927)
 [![Code Ocean](https://img.shields.io/badge/Code%20Ocean-Capsule-blue)](https://doi.org/10.24433/CO.0351350.v1)
 
 This repository contains the official implementation of **RIS-Kernel**, a systems-level sparse attention inference engine that runs massive context windows (64k+ tokens) on commodity, unaccelerated CPU hardware.
@@ -14,6 +14,9 @@ This repository contains the official implementation of **RIS-Kernel**, a system
 ---
 
 ## 🔬 Scientific Context & PoC
+
+RIS-Kernel is the practical implementation of the Reduced Interaction Sampling (RIS) theory introduced in:
+> Santos, A.R. Towards million-token context windows: a topology-preserving framework for adaptive transformer sparsification. *Sci Rep* (2026). https://doi.org/10.1038/s41598-026-59160-z
 
 RIS-Kernel acts as a model-agnostic layer that intercepts attention calls at runtime. By implementing Reduced Interaction Sampling (RIS), it bypasses the $O(N^2)$ memory and compute bottleneck of standard Transformers.
 
@@ -214,16 +217,25 @@ See [RELEASE_NOTES_V4.md](RELEASE_NOTES_V4.md) for full details on Release V4 ca
 
 ## 📄 License & Citation
 
-The code is available for scientific transparency and reproducibility under the MIT License. If you use this work, please cite the official arXiv paper:
+The code is available for scientific transparency and reproducibility under the MIT License. If you use this work, please cite both the theoretical paper and the repository implementation:
 
 ```bibtex
+@article{santos2026ris,
+  author    = {Santos, Anderson R.},
+  title     = {Towards million-token context windows: a topology-preserving framework for adaptive transformer sparsification},
+  journal   = {Scientific Reports},
+  year      = {2026},
+  doi       = {10.1038/s41598-026-59160-z},
+  url       = {https://doi.org/10.1038/s41598-026-59160-z}
+}
+
 @misc{santos2026riskernelmodelagnosticarchitecturelongcontext,
-      title={RIS-Kernel: A Model-Agnostic Architecture for Long-Context LLM Inference via Sparse Attention}, 
-      author={Anderson R. Santos},
-      year={2026},
-      eprint={2607.21927},
-      archivePrefix={arXiv},
-      primaryClass={cs.LG},
-      url={https://arxiv.org/abs/2607.21927}, 
+  title     = {RIS-Kernel: A Model-Agnostic Architecture for Long-Context LLM Inference via Sparse Attention}, 
+  author    = {Santos, Anderson R.},
+  year      = {2026},
+  eprint    = {2607.21927},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.LG},
+  url       = {https://arxiv.org/abs/2607.21927}, 
 }
 ```
