@@ -339,19 +339,7 @@ def ris_core_attention_logic(module, query, key, value, attention_mask, scaling)
         key_states = key_states.to(torch.float32)
         value_states = value_states.to(torch.float32)
         
-        mask_h, mask_w = _MASTER_RIS_MASK.shape
-        mask_sliced = torch.ones((q_len, kv_seq_len), dtype=torch.bool, device=query.device)
-        
-        q_start = kv_seq_len - q_len
-        valid_q_end = min(kv_seq_len, mask_h)
-        if q_start < valid_q_end:
-            num_valid_q = valid_q_end - q_start
-            valid_k_end = min(kv_seq_len, mask_w)
-            mask_sliced[:num_valid_q, :valid_k_end] = _MASTER_RIS_MASK[q_start:valid_q_end, :valid_k_end]
-            
-        if q_len > 1:
-            causal_mask = torch.tril(torch.ones((q_len, q_len), dtype=torch.bool, device=query.device))
-            mask_sliced[:, kv_seq_len - q_len:] = causal_mask
+        mask_sliced = _MASTER_RIS_MASK[kv_seq_len - q_len : kv_seq_len, :kv_seq_len]
         attn_output = F.scaled_dot_product_attention(
             query, key_states, value_states,
             attn_mask=mask_sliced.unsqueeze(0).unsqueeze(0),
