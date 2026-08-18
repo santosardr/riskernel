@@ -89,7 +89,49 @@ python extract_pdf.py articles/your_paper.pdf data/processed_context.txt
 
 ### 5. Run Inference
 
-#### Standard Execution (Classic Usage):
+#### A. Non-Interactive Prompt Mode (Single Query or File)
+To run a single query against long documents non-interactively and exit immediately:
+
+```bash
+PYTHONPATH=code/scripts python code/scripts/inference_ris_v4.py \
+  --model_class qwen2 \
+  --window 31744 \
+  --chat_buffer 1024 \
+  --context_files data/genppi.txt \
+  --prompt "What is the role of Random Forest in GenPPi?"
+```
+
+You can also read the prompt query directly from a text file:
+```bash
+PYTHONPATH=code/scripts python code/scripts/inference_ris_v4.py \
+  --model_class qwen2 \
+  --window 31744 \
+  --chat_buffer 1024 \
+  --context_files data/genppi.txt \
+  --prompt_file data/prompt.txt
+```
+
+#### B. Interactive Chat Mode
+To start a multi-turn chat session inside your terminal, ensure that the total capacity (`window` + `chat_buffer`) does not exceed the model's native ceiling (e.g., 32,768 tokens for Qwen2 1.5B):
+
+**Option 1 (Custom chat buffer, maximizing document window):**
+```bash
+PYTHONPATH=code/scripts python code/scripts/inference_ris_v4.py \
+  --model_class qwen2 \
+  --window 30000 \
+  --chat_buffer 2768 \
+  --context_files data/genppi.txt
+```
+
+**Option 2 (Default chat buffer of 8192, reducing window to compensate):**
+```bash
+PYTHONPATH=code/scripts python code/scripts/inference_ris_v4.py \
+  --model_class qwen2 \
+  --window 24576 \
+  --context_files data/genppi.txt
+```
+
+#### C. Standard Long-Context Execution
 Launch the inference engine on single context documents using `--dtype bfloat16` for optimal precision and memory efficiency:
 ```bash
 python code/scripts/inference_ris_v4.py \
