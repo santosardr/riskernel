@@ -11,7 +11,7 @@ import readline
 from transformers import AutoModelForCausalLM, AutoTokenizer, TextStreamer, StoppingCriteria, StoppingCriteriaList, logging as transformers_logging
 from peft import PeftModel
 from tqdm import tqdm
-from ris_attention import replace_attention_with_ris
+from ris_attention_v4 import replace_attention_with_ris
 
 # Configure TMPDIR for HuggingFace downloads to prevent /tmp disk exhaustion
 if 'TMPDIR' not in os.environ:
@@ -269,7 +269,7 @@ class Spinner:
 
 
 def load_ris_model(max_length=65536, selected_dtype="float32", model_class='qwen2', density=0.03, base_model_path=None, pure_ris=False, apply_rope=True, rope_type="linear", seed=42, local_window=1024, n_seeds=30, needs_graph=False, global_window=256, b_max=2048, ris_mode='stochastic', disable_ris=False, bypass_generation_map=False):
-    from ris_attention import replace_attention_with_ris
+    from ris_attention_v4 import replace_attention_with_ris
 
 # Configure TMPDIR for HuggingFace downloads to prevent /tmp disk exhaustion
 
@@ -641,7 +641,7 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
     curr_len = 0
     loaded_from_cache = False
 
-    from ris_attention import load_ris_state, save_ris_state
+    from ris_attention_v4 import load_ris_state, save_ris_state
 
     # [RESCUE]: Prefill skip if 3.6GB KV-Cache exists
     if os.path.exists(cache_path):
@@ -760,7 +760,7 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
                 user_text = f"\nBiochemist's Question: {user_input}\nScientific Oracle Response: "
 
             # --- MEMORY CLEANUP (V6.5) ---
-            from ris_attention import clear_coordination_cache
+            from ris_attention_v4 import clear_coordination_cache
             clear_coordination_cache()
 
             user_inputs = tokenizer(user_text, return_tensors="pt", add_special_tokens=False).to(model.device)
@@ -1024,7 +1024,7 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
     past_key_values = None
     loaded_from_cache = False
 
-    from ris_attention import load_ris_state, save_ris_state
+    from ris_attention_v4 import load_ris_state, save_ris_state
 
     if os.path.exists(cache_path):
         print(f"[SYSTEM] Base Memory detected: {base_hash}. Restoring state...")
@@ -1072,7 +1072,7 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
 
     # Native multi-question batching or single prompt handling
     import re
-    from ris_attention import clear_coordination_cache
+    from ris_attention_v4 import clear_coordination_cache
     
     base_past_key_values = past_key_values
     base_curr_len = curr_len
@@ -1101,7 +1101,7 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
 
         for q_idx, item in enumerate(json_questions, 1):
             clear_coordination_cache()
-            import ris_attention as _ra
+            import ris_attention_v4 as _ra
             _ra._GENERATION_STOCH_ANCHOR = None
             curr_len = base_curr_len
 
@@ -1245,7 +1245,7 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
 
         for q_idx, q_str in enumerate(questions, 1):
             clear_coordination_cache()
-            import ris_attention as _ra
+            import ris_attention_v4 as _ra
             _ra._GENERATION_STOCH_ANCHOR = None
             past_key_values = base_past_key_values
             curr_len = base_curr_len
@@ -1564,7 +1564,7 @@ def main():
             initial_context = raw_text + "\n\n[REINFORCEMENT]: Base your response SOLELY on the documents above. Ignore previous knowledge if it diverges. Answer technically."
 
     if args.save_graph:
-        from ris_attention import export_ris_brain_graph
+        from ris_attention_v4 import export_ris_brain_graph
         print(f"[SYSTEM] Preparing RIS Graph export (5%% factor of {total_capacity} tokens)...")
         # Re-build prompt exactly as chat_loop will to ensure correct node IDs
         SYSTEM_PROMPT = (
