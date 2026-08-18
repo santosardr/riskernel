@@ -1,5 +1,6 @@
 # RIS-Kernel: A Model-Agnostic Architecture for Long-Context LLM Inference via Sparse Attention
 
+[![Sci Rep](https://img.shields.io/badge/Sci%20Rep-10.1038%2Fs41598--026--59160--z-0077b5.svg)](https://doi.org/10.1038/s41598-026-59160-z)
 [![arXiv](https://img.shields.io/badge/arXiv-2607.21927-b31b1b.svg)](https://arxiv.org/abs/2607.21927)
 [![Code Ocean](https://img.shields.io/badge/Code%20Ocean-Capsule-blue)](https://doi.org/10.24433/CO.0351350.v1)
 
@@ -14,9 +15,6 @@ This repository contains the official implementation of **RIS-Kernel**, a system
 ---
 
 ## 🔬 Scientific Context & PoC
-
-RIS-Kernel is the practical implementation of the Reduced Interaction Sampling (RIS) theory introduced in:
-> Santos, A.R. Towards million-token context windows: a topology-preserving framework for adaptive transformer sparsification. *Sci Rep* (2026). https://doi.org/10.1038/s41598-026-59160-z
 
 RIS-Kernel acts as a model-agnostic layer that intercepts attention calls at runtime. By implementing Reduced Interaction Sampling (RIS), it bypasses the $O(N^2)$ memory and compute bottleneck of standard Transformers.
 
