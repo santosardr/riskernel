@@ -1150,19 +1150,6 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
             print(f"Q: {q_str[:90]}...")
             print("Response: ", end="", flush=True)
 
-            # --- Question-Aware Anchor (Per-Question Document Retrieval) ---
-            # Pre-compute anchor as UNION of all question token positions,
-            # so each question's keywords point to the relevant document region.
-            import ris_attention as _ra
-            if _ra._ACTIVE_INDEX_MAP is not None:
-                q_start = curr_len
-                q_end = min(total_len - 1, _ra._ACTIVE_INDEX_MAP.shape[0] - 1)
-                if q_start <= q_end:
-                    q_range = torch.arange(q_start, q_end + 1, dtype=torch.long)
-                    q_indices = _ra._ACTIVE_INDEX_MAP[q_range]  # (q_len, n_seeds, w)
-                    q_valid = _ra._ACTIVE_VALID_MASK[q_range]   # (q_len, n_seeds, w)
-                    _ra._GENERATION_STOCH_ANCHOR = torch.unique(q_indices[q_valid])
-
             from transformers import TextStreamer
             class FastFlushingStreamer(TextStreamer):
                 def on_finalized_text(self, text: str, stream_end: bool = False):
