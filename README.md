@@ -97,7 +97,7 @@ PYTHONPATH=code/scripts python code/scripts/inference_ris_v4.py \
   --model_class qwen2 \
   --window 31744 \
   --chat_buffer 1024 \
-  --context_files data/genppi.txt \
+  --context_files code/scripts/data/genppi.txt \
   --prompt "What is the role of Random Forest in GenPPi?"
 ```
 
@@ -107,7 +107,7 @@ PYTHONPATH=code/scripts python code/scripts/inference_ris_v4.py \
   --model_class qwen2 \
   --window 31744 \
   --chat_buffer 1024 \
-  --context_files data/genppi.txt \
+  --context_files code/scripts/data/genppi.txt \
   --prompt_file data/prompt.txt
 ```
 
@@ -120,7 +120,7 @@ PYTHONPATH=code/scripts python code/scripts/inference_ris_v4.py \
   --model_class qwen2 \
   --window 30000 \
   --chat_buffer 2768 \
-  --context_files data/genppi.txt
+  --context_files code/scripts/data/genppi.txt
 ```
 
 **Option 2 (Default chat buffer of 8192, reducing window to compensate):**
@@ -128,7 +128,7 @@ PYTHONPATH=code/scripts python code/scripts/inference_ris_v4.py \
 PYTHONPATH=code/scripts python code/scripts/inference_ris_v4.py \
   --model_class qwen2 \
   --window 24576 \
-  --context_files data/genppi.txt
+  --context_files code/scripts/data/genppi.txt
 ```
 
 #### C. Standard Long-Context Execution
@@ -140,7 +140,7 @@ python code/scripts/inference_ris_v4.py \
   --dtype bfloat16 \
   --density 0.01 \
   --n_seeds 70 \
-  --context_files data/processed_context.txt
+  --context_files code/scripts/data/genppi.txt
 ```
 
 #### Key Arguments:
@@ -150,7 +150,6 @@ python code/scripts/inference_ris_v4.py \
 - `--save_graph`: Exports the attention topology to a `.dot` file.
 - `--model_class` / `--model_name`: Model family, alias, or HuggingFace ID (`Qwen/Qwen2-1.5B-Instruct`, `qwen2.5-32b`, `tinyllama`).
 - `--dtype`: Precision selection (`bfloat16` recommended for optimal RAM efficiency and numerical stability; `float32` available for Haswell CPUs).
-- `--bypass_gen_map`: Bypasses token-by-token decoding index map allocation to save ~3 GB static RAM during evaluation.
 - `--prompt_file`: Path to a prompt file or batch QA JSON dataset.
 - `--output_file`: Destination file for generated responses or CSV results.
 
@@ -168,8 +167,7 @@ numactl --interleave=all python code/scripts/inference_ris_v4.py \
   --n_seeds 70 \
   --temp 0.0 \
   --repetition_penalty 1.0 \
-  --bypass_gen_map \
-  --context_files data/genppi.txt,data/aom.txt,data/ajinshanensis.txt,data/meta.txt \
+  --context_files code/scripts/data/genppi.txt,code/scripts/data/aom.txt,code/scripts/data/ajinshanensis.txt,code/scripts/data/meta.txt \
   --prompt_file code/scripts/benchmark/sample_qa_open_ended.json \
   --output_file results/output_responses.txt
 ```
@@ -185,7 +183,7 @@ python code/scripts/inference_ris_v4.py \
   --n_seeds 70 \
   --temp 0.0 \
   --repetition_penalty 1.0 \
-  --context_files data/genppi.txt,data/meta.txt,data/aom.txt,data/ajinshanensis.txt \
+  --context_files code/scripts/data/genppi.txt,code/scripts/data/meta.txt,code/scripts/data/aom.txt,code/scripts/data/ajinshanensis.txt \
   --prompt_file code/scripts/benchmark/sample_qa_multiple_choice.json \
   --output_file results/benchmark_results_mc.csv
 ```

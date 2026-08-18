@@ -28,10 +28,7 @@ Release V4 extends RIS-Kernel beyond compact PoC models to full-scale 32-billion
 - **Ultra-Low Memory Ingestion**: Processes massive context documents (32k, 64k, 87k+ tokens) in streaming 1,024-token chunks into the KV-cache.
 - **CPU RAM Optimization**: Caps peak memory consumption during 32k/64k prefill at ~1.8 GB RAM for 1.5B models and ~7.6 GB RAM for 32B models, completely eliminating dense $O(N^2)$ memory spikes on commodity CPU servers.
 
-### 5. Generation Map Bypass (`--bypass_gen_map`)
-- Introduces the `--bypass_gen_map` CLI flag to bypass pre-computing token-by-token decoding maps (`_ACTIVE_INDEX_MAP`) during non-autoregressive prompt evaluation sessions, saving **~3.0 GB of static RAM**.
-
-### 6. Schema-Aware Batch QA Execution Engine
+### 5. Schema-Aware Batch QA Execution Engine
 - **Open-Ended Scientific QA**: Native execution of open-ended question lists with short text generation, post-processing, and in-place per-question KV-cache state resetting (`DynamicCache.crop`).
 - **Discriminative Multiple-Choice QA**: Single-token logit scoring for option choices (`A/B/C/D/E`) with in-place KV-cache resetting.
 - **Empirical Validation (100% Accuracy on Commodity 16GB CPU Server)**: Benchmarked on `Qwen2-1.5B-Instruct` across 4 full-length academic papers (`genppi.txt`, `meta.txt`, `aom.txt`, `ajinshanensis.txt`) in `--dtype bfloat16` at 32k window:
@@ -42,11 +39,11 @@ Release V4 extends RIS-Kernel beyond compact PoC models to full-scale 32-billion
   - `sample_qa_open_ended.json` (10 open-ended scientific questions).
   - `sample_qa_multiple_choice.json` (10 multiple-choice questions with balanced correct options A–E).
 
-### 7. Dynamic Attention Mask Safeguards & Module Isolation (v4)
+### 6. Dynamic Attention Mask Safeguards & Module Isolation (v4)
 - **Dynamic Boundary Safeguards**: `ris_attention_v4.py` dynamically handles edge cases where context + system template tokens exceed nominal window boundaries (`kv_seq_len > window`), preventing dimension mismatch exceptions (`RuntimeError`) during attention evaluation.
 - **Strict v3 / v4 Architecture Isolation**: Fully isolates `inference_ris_v4.py` and `ris_attention_v4.py` from legacy v3 modules (`inference_ris_v3.py` / `ris_attention.py`), guaranteeing zero regression for legacy scripts.
 
-### 8. Multi-Socket NUMA Memory Acceleration
+### 7. Multi-Socket NUMA Memory Acceleration
 - Native integration patterns for `numactl --interleave=all` and multi-threaded CPU execution (`--threads 8`), maximizing memory bandwidth on multi-socket Xeon servers.
 
 ---
@@ -66,7 +63,7 @@ numactl --interleave=all python code/scripts/inference_ris_v4.py \
   --n_seeds 70 \
   --temp 0.0 \
   --repetition_penalty 1.0 \
-  --context_files data/genppi.txt,data/aom.txt,data/ajinshanensis.txt,data/meta.txt \
+  --context_files code/scripts/data/genppi.txt,code/scripts/data/aom.txt,code/scripts/data/ajinshanensis.txt,code/scripts/data/meta.txt \
   --prompt_file code/scripts/benchmark/sample_qa_multiple_choice.json \
   --output_file results/output_responses_mc.csv
 ```
