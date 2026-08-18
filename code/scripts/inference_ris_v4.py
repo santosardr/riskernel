@@ -1101,6 +1101,8 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
 
         for q_idx, item in enumerate(json_questions, 1):
             clear_coordination_cache()
+            import ris_attention as _ra
+            _ra._GENERATION_STOCH_ANCHOR = None
             curr_len = base_curr_len
 
             # Restore cache to base state: remove any tokens added by previous question
@@ -1256,6 +1258,8 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
 
         for q_idx, q_str in enumerate(questions, 1):
             clear_coordination_cache()
+            import ris_attention as _ra
+            _ra._GENERATION_STOCH_ANCHOR = None
             past_key_values = base_past_key_values
             curr_len = base_curr_len
 
