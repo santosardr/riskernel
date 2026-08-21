@@ -97,7 +97,10 @@ import warnings
 import itertools
 import threading
 import time
-import readline
+try:
+    import readline
+except ImportError:
+    pass
 from transformers import AutoModelForCausalLM, AutoTokenizer, TextStreamer, StoppingCriteria, StoppingCriteriaList, logging as transformers_logging
 from peft import PeftModel
 from tqdm import tqdm
