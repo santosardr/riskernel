@@ -1,3 +1,93 @@
+
+def get_model_device(model):
+    if hasattr(model, "device"):
+        try:
+            return model.device
+        except Exception:
+            pass
+    if hasattr(model, "model") and hasattr(model.model, "embed_tokens") and hasattr(model.model.embed_tokens, "weight"):
+        return model.model.embed_tokens.weight.device
+    try:
+        return next(model.parameters()).device
+    except Exception:
+        return torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+
+def move_cache_to_device(cache, target_device, model_ref=None):
+    if cache is None:
+        return None
+    if model_ref is None and 'model' in globals():
+        model_ref = globals()['model']
+
+    if hasattr(cache, "layers") and cache.layers is not None:
+        for layer_idx, layer in enumerate(cache.layers):
+            if str(target_device).lower() != 'cpu' and model_ref is not None and hasattr(model_ref, "model") and hasattr(model_ref.model, "layers") and layer_idx < len(model_ref.model.layers):
+                try:
+                    l_dev = model_ref.model.layers[layer_idx].self_attn.q_proj.weight.device
+                except Exception:
+                    l_dev = target_device
+            else:
+                l_dev = target_device
+
+            if hasattr(layer, "keys") and torch.is_tensor(layer.keys):
+                layer.keys = layer.keys.to(l_dev)
+            if hasattr(layer, "values") and torch.is_tensor(layer.values):
+                layer.values = layer.values.to(l_dev)
+            if hasattr(layer, "key_states") and torch.is_tensor(layer.key_states):
+                layer.key_states = layer.key_states.to(l_dev)
+            if hasattr(layer, "value_states") and torch.is_tensor(layer.value_states):
+                layer.value_states = layer.value_states.to(l_dev)
+
+    if hasattr(cache, "key_cache") and getattr(cache, "key_cache", None) is not None:
+        try:
+            for idx in range(len(cache.key_cache)):
+                if str(target_device).lower() != 'cpu' and model_ref is not None and hasattr(model_ref, "model") and hasattr(model_ref.model, "layers") and idx < len(model_ref.model.layers):
+                    try:
+                        l_dev = model_ref.model.layers[idx].self_attn.q_proj.weight.device
+                    except Exception:
+                        l_dev = target_device
+                else:
+                    l_dev = target_device
+                if torch.is_tensor(cache.key_cache[idx]):
+                    cache.key_cache[idx] = cache.key_cache[idx].to(l_dev)
+                if torch.is_tensor(cache.value_cache[idx]):
+                    cache.value_cache[idx] = cache.value_cache[idx].to(l_dev)
+        except Exception:
+            pass
+
+    if isinstance(cache, (list, tuple)):
+        new_layers = []
+        for idx, layer in enumerate(cache):
+            if str(target_device).lower() != 'cpu' and model_ref is not None and hasattr(model_ref, "model") and hasattr(model_ref.model, "layers") and idx < len(model_ref.model.layers):
+                try:
+                    l_dev = model_ref.model.layers[idx].self_attn.q_proj.weight.device
+                except Exception:
+                    l_dev = target_device
+            else:
+                l_dev = target_device
+            if isinstance(layer, (list, tuple)):
+                new_layers.append(tuple(t.to(l_dev) for t in layer if torch.is_tensor(t)))
+            elif torch.is_tensor(layer):
+                new_layers.append(layer.to(l_dev))
+        return tuple(new_layers) if isinstance(cache, tuple) else new_layers
+
+    return cache
+
+def to_cpu_cache(cache, model_ref=None):
+    return move_cache_to_device(cache, 'cpu', model_ref=model_ref)
+
+def to_device_cache(cache, target_dev, model_ref=None):
+    return move_cache_to_device(cache, target_dev, model_ref=model_ref)
+
+def clone_kv_cache(cache, target_dev=None, model_ref=None):
+    if cache is None:
+        return None
+    import copy
+    try:
+        cloned = copy.deepcopy(cache)
+        return move_cache_to_device(cloned, target_dev if target_dev is not None else 'cuda', model_ref=model_ref)
+    except Exception:
+        return move_cache_to_device(cache, target_dev if target_dev is not None else 'cuda', model_ref=model_ref)
+
 import torch
 import os
 import re
@@ -7,7 +97,10 @@ import warnings
 import itertools
 import threading
 import time
-import readline
+try:
+    import readline
+except ImportError:
+    pass
 from transformers import AutoModelForCausalLM, AutoTokenizer, TextStreamer, StoppingCriteria, StoppingCriteriaList, logging as transformers_logging
 from peft import PeftModel
 from tqdm import tqdm
@@ -330,12 +423,23 @@ def load_ris_model(max_length=65536, selected_dtype="float32", model_class='qwen
             config.rope_parameters["rope_type"] = "default"
             config.rope_parameters.pop("factor", None)
 
+    has_gpu = torch.cuda.is_available()
+    num_gpus = torch.cuda.device_count() if has_gpu else 0
+    if num_gpus > 1:
+        target_device_map = "auto"
+        print(f"[INFO] Multi-GPU detected ({num_gpus} GPUs). Using device_map='auto'.")
+    elif has_gpu:
+        target_device_map = {"": 0}
+    else:
+        target_device_map = None
+
     print(f"[3/4] Loading Base Weights in {current_dtype}...")
     try:
         base_model = AutoModelForCausalLM.from_pretrained(
             model_id,
             config=config,
             torch_dtype=current_dtype,
+            device_map=target_device_map,
             low_cpu_mem_usage=True,
             trust_remote_code=True,
             local_files_only=True
@@ -346,6 +450,7 @@ def load_ris_model(max_length=65536, selected_dtype="float32", model_class='qwen
             model_id,
             config=config,
             torch_dtype=current_dtype,
+            device_map=target_device_map,
             low_cpu_mem_usage=True,
             trust_remote_code=True,
             local_files_only=False
@@ -651,7 +756,7 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
             past_key_values = torch.load(cache_path, weights_only=False, mmap=True)
             # Try to load specific geometry for these seeds
             if os.path.exists(ris_cache_path):
-                load_ris_state(ris_cache_path, device=model.device, density=density, b_max=b_max, ris_mode=ris_mode)
+                load_ris_state(ris_cache_path, device=get_model_device(model), density=density, b_max=b_max, ris_mode=ris_mode)
             else:
                 print(f"[SYSTEM] New RIS configuration ({n_seeds} seeds). Activating fast reconstruction...")
             
@@ -681,7 +786,7 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
             system_text += f"<KNOWLEDGE_BASE>\n{initial_context}\n</KNOWLEDGE_BASE>\n"
         system_text += "Technical Analysis Segment:\n"
     
-    inputs = tokenizer(system_text, return_tensors="pt", add_special_tokens=False).to(model.device)
+    inputs = tokenizer(system_text, return_tensors="pt", add_special_tokens=False).to(get_model_device(model))
     total_tokens = inputs['input_ids'].shape[1]
     curr_len = total_tokens
 
@@ -724,7 +829,7 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
     # WARM-UP V5.5: Triggers C++ compilation (JIT) before first question
     print("[SYSTEM] Warming up response engine (C++ JIT Compilation)...")
     with torch.no_grad():
-        warmup_input = torch.tensor([[tokenizer.eos_token_id]], device=model.device)
+        warmup_input = torch.tensor([[tokenizer.eos_token_id]], device=get_model_device(model))
         _ = model(warmup_input, past_key_values=base_past_key_values, use_cache=True)
     print("[SYSTEM] Checkpoint created. Engine ready and optimized.\n")
 
@@ -763,7 +868,7 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
             from ris_attention_v4 import clear_coordination_cache
             clear_coordination_cache()
 
-            user_inputs = tokenizer(user_text, return_tensors="pt", add_special_tokens=False).to(model.device)
+            user_inputs = tokenizer(user_text, return_tensors="pt", add_special_tokens=False).to(get_model_device(model))
             input_ids = user_inputs['input_ids']
             
             batch_size = input_ids.shape[0]
@@ -777,7 +882,7 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
                 curr_len = base_curr_len
                 
                 # Try re-tokenizing only the current question
-                user_inputs = tokenizer(user_text, return_tensors="pt", add_special_tokens=False).to(model.device)
+                user_inputs = tokenizer(user_text, return_tensors="pt", add_special_tokens=False).to(get_model_device(model))
                 input_ids = user_inputs['input_ids']
                 total_len = curr_len + input_ids.shape[1]
                 
@@ -786,8 +891,8 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
                     continue
 
             # MOLD AND POSITIONS (Essential to avoid breaking the KV-Cache)
-            position_ids = torch.arange(curr_len, total_len, device=model.device).unsqueeze(0)
-            attention_mask = torch.ones((batch_size, total_len), device=model.device, dtype=torch.long)
+            position_ids = torch.arange(curr_len, total_len, device=get_model_device(model)).unsqueeze(0)
+            attention_mask = torch.ones((batch_size, total_len), device=get_model_device(model), dtype=torch.long)
 
             # Stop Criteria (Guardrails V6.0)
             stop_ids = [tokenizer.eos_token_id]
@@ -1005,7 +1110,7 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
             system_text += f"<KNOWLEDGE_BASE>\n{initial_context}\n</KNOWLEDGE_BASE>\n"
         system_text += "Technical Analysis Segment:\n"
     
-    inputs = tokenizer(system_text, return_tensors="pt", add_special_tokens=False).to(model.device)
+    inputs = tokenizer(system_text, return_tensors="pt", add_special_tokens=False).to(get_model_device(model))
     total_tokens = inputs['input_ids'].shape[1]
     curr_len = total_tokens
 
@@ -1032,7 +1137,7 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
         try:
             past_key_values = torch.load(cache_path, weights_only=False, mmap=True)
             if os.path.exists(ris_cache_path):
-                load_ris_state(ris_cache_path, device=model.device, density=density, b_max=b_max, ris_mode=ris_mode)
+                load_ris_state(ris_cache_path, device=get_model_device(model), density=density, b_max=b_max, ris_mode=ris_mode)
             else:
                 print(f"[SYSTEM] New RIS configuration ({n_seeds} seeds). Activating fast reconstruction...")
             loaded_from_cache = True
@@ -1131,14 +1236,14 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
             else:
                 user_text = f"\nBiochemist's Question: {q_str}\nScientific Oracle Response: "
 
-            user_inputs = tokenizer(user_text, return_tensors="pt", add_special_tokens=False).to(model.device)
+            user_inputs = tokenizer(user_text, return_tensors="pt", add_special_tokens=False).to(get_model_device(model))
             input_ids = user_inputs['input_ids']
             batch_size = input_ids.shape[0]
             new_len = input_ids.shape[1]
             total_len = curr_len + new_len
 
-            position_ids = torch.arange(curr_len, total_len, device=model.device).unsqueeze(0)
-            attention_mask = torch.ones((batch_size, total_len), device=model.device, dtype=torch.long)
+            position_ids = torch.arange(curr_len, total_len, device=get_model_device(model)).unsqueeze(0)
+            attention_mask = torch.ones((batch_size, total_len), device=get_model_device(model), dtype=torch.long)
 
             stop_ids = [tokenizer.eos_token_id]
             if is_qwen:
@@ -1165,7 +1270,7 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
                 mc_prompt += "\nRead the text carefully. If the information is present in the text, select the specific option. Only choose E if the information is absolutely missing.\nAnswer: "
 
                 # Tokenize MC prompt
-                mc_inputs = tokenizer(mc_prompt, return_tensors="pt", add_special_tokens=False).to(model.device)
+                mc_inputs = tokenizer(mc_prompt, return_tensors="pt", add_special_tokens=False).to(get_model_device(model))
                 mc_input_ids = mc_inputs['input_ids']
 
                 with torch.no_grad():
@@ -1266,14 +1371,14 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
             else:
                 user_text = f"\nBiochemist's Question: {q_str}\nScientific Oracle Response: "
 
-            user_inputs = tokenizer(user_text, return_tensors="pt", add_special_tokens=False).to(model.device)
+            user_inputs = tokenizer(user_text, return_tensors="pt", add_special_tokens=False).to(get_model_device(model))
             input_ids = user_inputs['input_ids']
             batch_size = input_ids.shape[0]
             new_len = input_ids.shape[1]
             total_len = curr_len + new_len
 
-            position_ids = torch.arange(curr_len, total_len, device=model.device).unsqueeze(0)
-            attention_mask = torch.ones((batch_size, total_len), device=model.device, dtype=torch.long)
+            position_ids = torch.arange(curr_len, total_len, device=get_model_device(model)).unsqueeze(0)
+            attention_mask = torch.ones((batch_size, total_len), device=get_model_device(model), dtype=torch.long)
 
             stop_ids = [tokenizer.eos_token_id]
             if is_qwen:
@@ -1336,7 +1441,7 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
     else:
         user_text = f"\nBiochemist's Question: {prompt}\nScientific Oracle Response: "
 
-    user_inputs = tokenizer(user_text, return_tensors="pt", add_special_tokens=False).to(model.device)
+    user_inputs = tokenizer(user_text, return_tensors="pt", add_special_tokens=False).to(get_model_device(model))
     input_ids = user_inputs['input_ids']
     
     batch_size = input_ids.shape[0]
@@ -1347,8 +1452,8 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
         print(f"[System]: Window full ({total_len} > {total_max_length}). In prompt mode, cannot proceed.")
         return
 
-    position_ids = torch.arange(curr_len, total_len, device=model.device).unsqueeze(0)
-    attention_mask = torch.ones((batch_size, total_len), device=model.device, dtype=torch.long)
+    position_ids = torch.arange(curr_len, total_len, device=get_model_device(model)).unsqueeze(0)
+    attention_mask = torch.ones((batch_size, total_len), device=get_model_device(model), dtype=torch.long)
 
     # Stop Criteria
     stop_ids = [tokenizer.eos_token_id]
