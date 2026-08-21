@@ -407,7 +407,7 @@ def replace_attention_with_ris(model, seq_len=65536, density=0.05, local_window=
         w_local=local_window, 
         w_global=global_window, 
         ris_seed=seed, 
-        device=next(model.parameters()).device,
+        device='cpu',
         needs_graph=needs_graph,
         b_max=b_max,
         ris_mode=ris_mode,

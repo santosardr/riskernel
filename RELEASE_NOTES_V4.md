@@ -6,9 +6,13 @@ We are thrilled to announce **RIS-Kernel Release V4**, a major systems-level rel
 
 ## 🌟 Major Highlights & New Capabilities
 
-### 1. GPU Acceleration & 75% VRAM Reduction
+### 1. GPU Acceleration, Multi-GPU Parallelism & VRAM Optimization
 - **Seamless GPU Compatibility**: While engineered CPU-first, RIS-Kernel is fully compatible out-of-the-box with PyTorch GPU (CUDA) without needing custom C++/CUDA kernel compilation.
-- **75% VRAM Footprint Reduction**: Drops peak VRAM footprint at 40,000 tokens from **36.2 GB down to ~9.4 GB**, enabling 40k+ context windows to run smoothly on single 15 GB GPUs (such as NVIDIA T4 on Google Colab or Kaggle).
+- **Native Multi-GPU Execution (`device_map="auto"`)**: Automatically detects multi-GPU hardware environments (`torch.cuda.device_count() > 1`) and balances model layers across all available GPUs.
+- **Layer-Wise KV-Cache Routing**: Prevents PyTorch tensor device mismatch errors (`wrapper_CUDA_cat`) during `DynamicCache` updates by dynamically routing each layer's KV-cache to its corresponding model layer GPU.
+- **CPU Geometry Precomputation**: Offloads initial RIS sparse attention geometry (`_MASTER_RIS_MASK` and stochastic indices) creation to System CPU RAM (`device='cpu'`), eliminating 1.5 GB VRAM initialization spikes on GPU 0.
+- **75% VRAM Footprint Reduction**: Drops peak VRAM footprint at 40,000 tokens from **36.2 GB down to ~9.4 GB**, enabling 40k+ context windows to run smoothly on single 15 GB GPUs (such as NVIDIA T4 on Google Colab or Kaggle) or multi-GPU environments.
+- **Extended Response Window**: Expands maximum generation length (`max_new_tokens = 1500`) to support long, detailed multi-paragraph scientific responses.
 - **High Throughput**: Delivers generation speeds of **multiple tokens per second** on GPU while maintaining $O(N \log N)$ sparse memory bounds.
 
 ### 2. Multi-Scale Model Architecture Support (1.5B to 32B)
