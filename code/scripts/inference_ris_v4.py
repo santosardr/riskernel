@@ -722,7 +722,7 @@ def get_context_hash(context_text, window, model_class, n_seeds, density, b_max,
     
     return base_hash, ris_hash
 
-def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_context="", temp=0.2, top_k=50, top_p=0.9, version="V5.9-Ultimate", repetition_penalty=1.1, semantic_filter=False, semantic_threshold=0.1, model_class='tinyllama', n_seeds=30, density=0.03, b_max=2048, ris_mode='stochastic'):
+def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_context="", temp=0.2, top_k=50, top_p=0.9, version="V5.9-Ultimate", repetition_penalty=1.1, no_repeat_ngram_size=0, semantic_filter=False, semantic_threshold=0.1, model_class='tinyllama', n_seeds=30, density=0.03, b_max=2048, ris_mode='stochastic'):
     print("\n" + "="*60)
     print(f" RIS-Kernel {version} | Base: dynamic | Window: {total_max_length} Tokens")
     print(f" [Knowledge: {total_max_length - chat_buffer_size} | Chat: {chat_buffer_size} buffer]")
@@ -933,6 +933,7 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
                     top_k=top_k,
                     top_p=top_p,
                     repetition_penalty=repetition_penalty,
+                    no_repeat_ngram_size=(no_repeat_ngram_size if no_repeat_ngram_size > 0 else None),
                     pad_token_id=tokenizer.eos_token_id,
                     eos_token_id=tokenizer.eos_token_id,
                     use_cache=True,
@@ -1088,7 +1089,7 @@ def _pt_words_to_digits(text: str) -> str:
     return ''.join(result)
 
 
-def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, initial_context="", prompt="", system_prompt_override=None, temp=0.2, top_k=50, top_p=0.9, version="V5.9-Ultimate", repetition_penalty=1.1, model_class='qwen2', n_seeds=30, density=0.03, b_max=2048, ris_mode='stochastic', max_new_tokens=1024, output_file=None):
+def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, initial_context="", prompt="", system_prompt_override=None, temp=0.2, top_k=50, top_p=0.9, version="V5.9-Ultimate", repetition_penalty=1.1, no_repeat_ngram_size=0, model_class='qwen2', n_seeds=30, density=0.03, b_max=2048, ris_mode='stochastic', max_new_tokens=1024, output_file=None):
     if system_prompt_override:
         SYSTEM_PROMPT = system_prompt_override
     else:
@@ -1316,6 +1317,7 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
                     top_k=top_k,
                     top_p=top_p,
                     repetition_penalty=repetition_penalty,
+                    no_repeat_ngram_size=(no_repeat_ngram_size if no_repeat_ngram_size > 0 else None),
                     pad_token_id=tokenizer.eos_token_id,
                     eos_token_id=tokenizer.eos_token_id,
                     use_cache=True,
@@ -1408,6 +1410,7 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
                     top_k=top_k,
                     top_p=top_p,
                     repetition_penalty=repetition_penalty,
+                    no_repeat_ngram_size=(no_repeat_ngram_size if no_repeat_ngram_size > 0 else None),
                     pad_token_id=tokenizer.eos_token_id,
                     eos_token_id=tokenizer.eos_token_id,
                     use_cache=True,
@@ -1523,6 +1526,7 @@ def main():
     parser.add_argument("--apply_rope", action="store_true", help="Apply RoPE Scaling if max_length > native limit")
     parser.add_argument("--seed", type=int, default=42, help="RIS stochastic seed")
     parser.add_argument("--repetition_penalty", type=float, default=1.1)
+    parser.add_argument("--no_repeat_ngram_size", type=int, default=0, help="Prevent repetition of n-grams of specified size (0=disabled)")
     parser.add_argument("--no_semantic_filter", action="store_false", dest="semantic_filter")
     parser.add_argument("--semantic_threshold", type=float, default=-0.1)
     parser.add_argument("--threads", type=int, default=None)
@@ -1714,7 +1718,8 @@ def main():
             b_max=args.b_max,
             ris_mode=args.ris_mode,
             max_new_tokens=args.max_new_tokens,
-            output_file=args.output_file
+            output_file=args.output_file,
+            no_repeat_ngram_size=args.no_repeat_ngram_size
         )
     else:
         chat_loop(
@@ -1726,7 +1731,8 @@ def main():
             top_k=args.top_k,
             top_p=args.top_p,
             version="V5.9-Ultimate", 
-            repetition_penalty=args.repetition_penalty, 
+            repetition_penalty=args.repetition_penalty,
+            no_repeat_ngram_size=args.no_repeat_ngram_size, 
             semantic_filter=args.semantic_filter, 
             semantic_threshold=args.semantic_threshold, 
             model_class=args.model_class, 
