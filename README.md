@@ -22,6 +22,30 @@ We utilize **Qwen2-1.5B** as a primary Proof of Concept (PoC), demonstrating tha
 
 ---
 
+## 📰 News, Articles & Media Highlights
+
+Explore technical analyses, benchmark comparisons, and reflections on RIS-Kernel:
+
+* 🏎️ **[Aug 2026] The Long-Context Inference Grand Prix: Why RIS-Kernel Outpaces Current LLM Optimizations**  
+  *A 4-way technical comparison (RIS-Kernel vs. FlashAttention, KV Quantization & Linear Attention).*  
+  👉 **[Read Article](news/2026-08-22-llm-race-analysis.md)**
+
+* 🤖 **[Aug 2026] Evolution to 32B Models: Scaling Long-Context Inference on Disk**  
+  *5-step evolution scaling RIS-Kernel to 32B parameter models on consumer disk hardware.*  
+  👉 **[Read Article](news/2026-08-15-scaling-32b-on-disk.md)**
+
+* 💭 **[Aug 2026] "That's the Question": Reflections on Innovation Diffusion in Science**  
+  *An essay on Everett Rogers' Diffusion of Innovations and Mark Granovetter's Threshold Model.*  
+  👉 **[Read Essay](news/2026-08-10-reflection-on-innovation-diffusion.md)**
+
+* 🤗 **[Jul 2026] Hugging Face Daily Papers Highlight**  
+  *Featured in the Hugging Face Daily Papers index.*  
+  👉 **[View on Hugging Face](https://huggingface.co/papers/2607.21927)** | **[View on alphaXiv](https://www.alphaxiv.org/abs/2607.21927)**
+
+* 📂 **[View All Articles & Media Index](news/README.md)**
+
+---
+
 ## ⚡ Hardware Requirements & Performance Guidance
 
 This implementation is optimized for **CPU-only execution** on commodity academic hardware (standard workstations or departmental servers) while remaining fully compatible with **GPU environments (CUDA / PyTorch GPU)**:
