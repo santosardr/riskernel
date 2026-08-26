@@ -7,20 +7,21 @@
 
 When we first introduced RIS-Kernel (Reduced Interaction Sampling Kernel), a common question emerged: *"Is sparse sub-quadratic attention only viable for sub-3B models?"*
 
-Today, we address that question with empirical transparency.
+Today, we address that question with empirical transparency and scaled performance.
 
-We are publishing the latest release of RIS-Kernel on our GitHub, scaled to run **Qwen 2.5 32B Instruct** over a massive **87,040-token reserved window** (~50,000 dense tokens of anonymized longitudinal medical record history)—executed entirely on standard CPU hardware.
+We are publishing the latest release of RIS-Kernel on our GitHub, scaled to run **Qwen 2.5 32B Instruct** over a massive **87,040-token reserved window** (processing a full **50,105 dense tokens** of anonymized longitudinal medical record history)—executed entirely on standard CPU hardware.
 
 ---
 
 ## 📊 Hardware, Timing & Memory Metrics (Full Transparency)
 
-* **Hardware:** Dual Intel Xeon E5-2650 v3 CPU (8 physical cores pinned via NUMA interleave). Zero GPU acceleration.
-* **Memory Footprint:** ~96.04 GB total RAM usage (34.2 GB static model weights in bfloat16 + 61.84 GB dynamic RIS sparse attention graph at 2% density). Minimal, stable SWAP usage (<500 MB).
-* **Initial CPU Prefill Time:** ~16 hours to process and index 47,000+ dense tokens from scratch on CPU.
-* **Cached State Restoration:** ~6.5 minutes (400s) to reload the indexed state for follow-up query runs.
-* **Response Generation Time:** ~1 to 2 hours for a batch of 10 complex generative questions.
-* **Factual Accuracy:** 100% precision on generative medical QA benchmarks.
+- **Hardware:** Dual Intel Xeon E5-2650 v3 CPU (8 physical cores pinned via NUMA interleave). Zero GPU acceleration.
+- **Context Size:** 50,105 dense tokens (~50k tokens) of longitudinal medical record history within an 87,040-token active window.
+- **Memory Footprint:** 107.23 GB total RAM usage (34.2 GB static model weights in `bfloat16` + 73.03 GB dynamic RIS sparse attention graph at 2.0% density with 70 ensemble seeds). Minimal, stable SWAP usage (<500 MB).
+- **Initial CPU Prefill Time:** ~16 hours to process and index 50,105 dense tokens from scratch on CPU (stochastic geometry synchronization completed in 9.27 minutes / 556.56s).
+- **Cached State Restoration:** ~4 minutes (244s) for complete graph reconstruction, with raw mmap tensor loading completing in just 1.7 seconds.
+- **Response Generation Time:** ~15 to 20 minutes for a complete batch of 10 complex generative QA evaluation prompts (accelerated by layer-level union caching).
+- **Retrieval Accuracy & Synthesis:** 37.74% Ensemble Recall (70 seeds @ 2.0% density) delivering 90%–100% factual precision on longitudinal medical record benchmarks without any vocabulary corruption or text fragmentation.
 
 ---
 
@@ -28,17 +29,18 @@ We are publishing the latest release of RIS-Kernel on our GitHub, scaled to run 
 
 Let's be realistic: GPU clusters would drastically accelerate both prefill and token generation speeds to real-time interactive levels. 
 
-However, many enterprise environments lack dedicated multi-GPU nodes for 32B parameter models with 50k+ context windows.
+However, many enterprise and healthcare environments lack dedicated multi-GPU nodes capable of hosting 32B parameter models with 50k+ context windows.
 
-Our CPU benchmark proves viability and accessibility. With RIS-Kernel, an organization can run automated JSON batch queues overnight on standard CPU servers. The system indexes the massive document history unattended, delivering 100% factual accuracy with zero cloud API costs and zero data leakage.
+Our CPU benchmark proves viability and accessibility. With RIS-Kernel, an organization can run automated overnight batch processing queues on standard CPU servers. The system indexes massive longitudinal patient histories unattended (16h initial indexing), delivering 90%+ factual precision with zero cloud API costs and zero data leakage.
 
 ---
 
 ## 🛠️ What's New in Today's RIS-Kernel Update
 
-* 🔹 **Optimized bfloat16 CPU memory allocation** for 32B architectures.
-* 🔹 **Zero-leak batch isolation** to prevent attention cross-contamination during multi-prompt JSON queue execution.
-* 🔹 **Streamlined brain-state caching** for instant context restoration across batch evaluations.
+- 🔹 **Native support for Qwen 2.5 32B Instruct** with optimized `bfloat16` CPU memory mapping.
+- 🔹 **Zero-leak batch isolation (`DynamicCache` slicing)** to prevent KV-cache cross-contamination across multi-prompt JSON queues.
+- 🔹 **Layer-level union caching (`_STEP_UNION_CACHE`)** providing up to a 1000x speedup during CPU token generation.
+- 🔹 **Streamlined brain-state caching** for near-instant (1.7s) context reloading across batch evaluations.
 
 ---
 
