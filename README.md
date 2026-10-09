@@ -225,8 +225,17 @@ In real-world CPU-only evaluation on an unaccelerated academic server (16 GB RAM
 | Task / Evaluation Regime | Benchmark Set | Hardware Setup | Accuracy / Performance | Key Highlights |
 | :--- | :--- | :--- | :--- | :--- |
 | **Discriminative Multiple-Choice QA** | 10 Technical Articles Questions | CPU-Only (16 GB RAM) | **100.0% (10/10)** | Perfect discriminative classification across choices (A, B, C, D, E) with high confidence log-probabilities (up to 99.96%). |
+| **Budget-Matched Ablation Study** | 32 Complex QA (32,768 Tokens Window) | CPU-Only (128 GB Server) | **75.00% vs. 53.12% (+21.88% Gain)** | Evaluated under identical pairwise connection budget ($\approx 50\%$ union). Distributed multi-seed ensemble ($S=70, \rho=1\%$) achieves **75.00%** (24/32), whereas a monolithic static single mask ($S=1, \rho=50\%$) collapses to **53.12%** (17/32), falling below zero-context baseline (59.38%). |
 | **Open-Ended Generative QA** | 10 Biochemical Technical Questions | CPU-Only (16 GB RAM) | **High Technical Fidelity** | Accurately extracted complex domain terms (*MCR complex*, *ANME-2*, *Tetragonisca angustula*, *Random Forest*, *WGP centrality*). |
 | **Memory Footprint & KV-Cache** | 32,768 Tokens Context | CPU-Only (16 GB RAM) | **~28.8s Restoration** | Reused cached dual-hash state, skipping prefill on subsequent runs and executing within ~280 MB RAM footprint. |
+
+> **Reproducing the 50% Budget Ablation Experiment**:
+> To reproduce the matched-budget ablation experiment ($S=1, \rho=50\%$ vs. $S=70, \rho=1\%$) evaluated in the manuscript:
+> ```bash
+> bash code/scripts/benchmark32/run_ablation_50pct.sh
+> ```
+> Results are logged automatically to `code/scripts/benchmark32/results_ablation_50pct_32k.csv`.
+
 
 ---
 
