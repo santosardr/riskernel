@@ -22,3 +22,4 @@ langchain-core
 chromadb
 sentence-transformers
 psutil
+matplotlib

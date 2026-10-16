@@ -121,7 +121,7 @@ def main():
     parser.add_argument("--models", type=str, default="qwen2", help="Comma-separated models: qwen2,tinyllama")
     parser.add_argument("--n_seeds", type=str, default="1", help="Comma-separated seed counts (ensemble)")
     parser.add_argument("--qa_dataset", type=str, default="scripts/benchmark/qa_dataset.json", help="Path to JSON questions")
-    parser.add_argument("--context_files", type=str, default="scripts/data/genppi.txt,scripts/data/aom.txt,scripts/data/ajinshanensis.txt,scripts/data/meta.txt", help="Comma-separated files")
+    parser.add_argument("--context_files", type=str, default="data/genppi.txt,data/aom.txt,data/ajinshanensis.txt,data/meta.txt", help="Comma-separated files")
     parser.add_argument("--out_csv", type=str, default="scripts/benchmark/results_64.csv", help="Output file")
     parser.add_argument("--smoke_test", action="store_true", help="Run quick baseline+4k sweep with first few Qs")
     parser.add_argument("--rope_type", type=str, default="linear", help="Type of RoPE scaling (linear or yarn)")
