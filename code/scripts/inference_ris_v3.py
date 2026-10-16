@@ -197,7 +197,7 @@ class Spinner:
             self.thread.join()
 
 
-def load_ris_model(max_length=65536, selected_dtype="float32", model_class='qwen2', density=0.03, base_model_path=None, pure_ris=False, apply_rope=True, rope_type="linear", seed=42, local_window=1024, n_seeds=30, needs_graph=False, global_window=256, b_max=2048, ris_mode='stochastic', disable_ris=False, bypass_generation_map=False):
+def load_ris_model(max_length=65536, selected_dtype="float32", model_class='qwen2', density=0.03, base_model_path=None, pure_ris=False, apply_rope=True, rope_type="linear", seed=42, local_window=1024, n_seeds=30, needs_graph=False, global_window=256, b_max=2048, ris_mode='stochastic', disable_ris=False, bypass_generation_map=False, device="cpu"):
     from ris_attention import replace_attention_with_ris
     from transformers import AutoConfig
     
@@ -251,6 +251,11 @@ def load_ris_model(max_length=65536, selected_dtype="float32", model_class='qwen
         trust_remote_code=True,
         local_files_only=True
     )
+
+    if device != "cpu":
+        # Must happen before RIS injection: the geometry allocates on the model's device.
+        base_model = base_model.to(device)
+        print(f"[3/4] Base weights moved to {device}.")
 
     if disable_ris:
         print("[4/4] RIS Bypassed (Running Native Dense Attention)...")
@@ -944,6 +949,7 @@ def main():
     parser.add_argument("--chat_buffer", type=int, default=8192, help="Extra size reserved for CHAT (Default: 8192)")
     parser.add_argument("--temp", type=float, default=0.2, help="Generation temperature")
     parser.add_argument("--dtype", type=str, default="float32", help="Precision: float32 (Recommended for Haswell CPUs)")
+    parser.add_argument("--device", type=str, default="cpu", help="Torch device: cpu (default) or cuda. CUDA covers ROCm/HIP builds.")
     parser.add_argument("--context_files", type=str, default="", help="Comma-separated file list to inject. Ex: data/article.txt,data/lehninger.txt")
     parser.add_argument("--model_class", type=str, default='qwen2', help="Model family to use (qwen2/tinyllama)")
     parser.add_argument("--density", type=float, default=0.03, help="RIS mask density (default: 0.03)")
@@ -1054,9 +1060,10 @@ def main():
         needs_graph=bool(args.save_graph),
         global_window=args.global_window,
         b_max=args.b_max,
-        ris_mode=args.ris_mode
+        ris_mode=args.ris_mode,
+        device=args.device
     )
-    
+
     model.log_path = args.log_file
     model.adapter_path = "NO_ADAPTER_(V3_MACRO_RAG)"
     
