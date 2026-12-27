@@ -29,6 +29,10 @@ RIS-Kernel acts as a model-agnostic layer that intercepts attention calls at run
 
 Explore technical analyses, benchmark comparisons, and reflections on RIS-Kernel:
 
+- 💬 **[Dec 2026] Author Response to the Independent Reading of RIS-Kernel**
+  *Point-by-point reply to the independent critical reading of v1, against the current v3.*
+  👉 **[Read Article](news/author-response-independent-reading.md)**
+
 * 🏎️ **[Aug 2026] The Long-Context Inference Grand Prix: Why RIS-Kernel Outpaces Current LLM Optimizations**  
   *A 4-way technical comparison (RIS-Kernel vs. FlashAttention, KV Quantization & Linear Attention).*  
   👉 **[Read Article](news/2026-08-22-llm-race-analysis.md)**
