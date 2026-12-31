@@ -102,6 +102,27 @@ try:
 except ImportError:
     pass
 from transformers import AutoModelForCausalLM, AutoTokenizer, TextStreamer, StoppingCriteria, StoppingCriteriaList, logging as transformers_logging
+import inspect
+
+def _generate_with_cache(model, input_ids, past_key_values, attention_mask, position_ids, **kwargs):
+    """Run model.generate with transformers <5.0 and >=5.0 cache_position compatibility."""
+    gen_kwargs = {
+        "past_key_values": past_key_values,
+        "attention_mask": attention_mask,
+        **kwargs,
+    }
+    if "cache_position" in inspect.signature(model.forward).parameters:
+        curr_len = attention_mask.shape[1] - input_ids.shape[1]
+        gen_kwargs["input_ids"] = torch.cat(
+            [torch.zeros((input_ids.shape[0], curr_len), dtype=input_ids.dtype, device=model.device), input_ids],
+            dim=1,
+        )
+        gen_kwargs["cache_position"] = position_ids.squeeze(0)
+    else:
+        gen_kwargs["input_ids"] = input_ids
+        gen_kwargs["position_ids"] = position_ids
+    with torch.no_grad():
+        return model.generate(**gen_kwargs), gen_kwargs["input_ids"].shape[1]
 from peft import PeftModel
 from tqdm import tqdm
 from ris_attention_v4 import replace_attention_with_ris
@@ -921,29 +942,29 @@ def chat_loop(model, tokenizer, total_max_length, chat_buffer_size, initial_cont
                     sys.stdout.flush()
             streamer = FastFlushingStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
 
-            with torch.no_grad():
-                generate_outputs = model.generate(
-                    input_ids=input_ids,
-                    past_key_values=past_key_values,
-                    attention_mask=attention_mask,
-                    position_ids=position_ids,
-                    max_new_tokens=512,
-                    do_sample=(temp > 0),
-                    temperature=temp,
-                    top_k=top_k,
-                    top_p=top_p,
-                    repetition_penalty=repetition_penalty,
-                    pad_token_id=tokenizer.eos_token_id,
-                    eos_token_id=tokenizer.eos_token_id,
-                    use_cache=True,
-                    stopping_criteria=stopping_criteria,
-                    streamer=streamer,
-                    return_dict_in_generate=True
-                )
+            generate_outputs, prompt_len = _generate_with_cache(
+                model,
+                input_ids,
+                past_key_values,
+                attention_mask,
+                position_ids,
+                max_new_tokens=512,
+                do_sample=(temp > 0),
+                temperature=temp,
+                top_k=top_k,
+                top_p=top_p,
+                repetition_penalty=repetition_penalty,
+                pad_token_id=tokenizer.eos_token_id,
+                eos_token_id=tokenizer.eos_token_id,
+                use_cache=True,
+                stopping_criteria=stopping_criteria,
+                streamer=streamer,
+                return_dict_in_generate=True
+            )
 
             # Response Extraction and Metrics
             gen_ids = generate_outputs.sequences[0]
-            new_tokens_produced = gen_ids[input_ids.shape[1]:]
+            new_tokens_produced = gen_ids[prompt_len:]
             response_text = tokenizer.decode(new_tokens_produced, skip_special_tokens=True).strip()
             
             # Safety Sanitization (In case stopping_criteria misses a token)
@@ -1304,12 +1325,12 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
                 print(res_line)
                 all_responses.append(res_line)
             else:
-                with torch.no_grad():
-                    generate_outputs = model.generate(
-                        input_ids=input_ids,
-                    past_key_values=past_key_values,
-                    attention_mask=attention_mask,
-                    position_ids=position_ids,
+                generate_outputs, prompt_len = _generate_with_cache(
+                    model,
+                    input_ids,
+                    past_key_values,
+                    attention_mask,
+                    position_ids,
                     max_new_tokens=80,
                     do_sample=(temp > 0),
                     temperature=temp,
@@ -1325,7 +1346,7 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
                 )
 
                 gen_ids = generate_outputs.sequences[0]
-                new_tokens_produced = gen_ids[input_ids.shape[1]:]
+                new_tokens_produced = gen_ids[prompt_len:]
                 response_text = tokenizer.decode(new_tokens_produced, skip_special_tokens=True).strip()
 
                 # --- Option A: Portuguese word-to-number post-processor ---
@@ -1396,28 +1417,28 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
                     sys.stdout.flush()
             streamer = FastFlushingStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
 
-            with torch.no_grad():
-                generate_outputs = model.generate(
-                    input_ids=input_ids,
-                    past_key_values=past_key_values,
-                    attention_mask=attention_mask,
-                    position_ids=position_ids,
-                    max_new_tokens=80,
-                    do_sample=(temp > 0),
-                    temperature=temp,
-                    top_k=top_k,
-                    top_p=top_p,
-                    repetition_penalty=repetition_penalty,
-                    pad_token_id=tokenizer.eos_token_id,
-                    eos_token_id=tokenizer.eos_token_id,
-                    use_cache=True,
-                    stopping_criteria=stopping_criteria,
-                    streamer=streamer,
-                    return_dict_in_generate=True
-                )
+            generate_outputs, prompt_len = _generate_with_cache(
+                model,
+                input_ids,
+                past_key_values,
+                attention_mask,
+                position_ids,
+                max_new_tokens=80,
+                do_sample=(temp > 0),
+                temperature=temp,
+                top_k=top_k,
+                top_p=top_p,
+                repetition_penalty=repetition_penalty,
+                pad_token_id=tokenizer.eos_token_id,
+                eos_token_id=tokenizer.eos_token_id,
+                use_cache=True,
+                stopping_criteria=stopping_criteria,
+                streamer=streamer,
+                return_dict_in_generate=True
+            )
 
             gen_ids = generate_outputs.sequences[0]
-            new_tokens_produced = gen_ids[input_ids.shape[1]:]
+            new_tokens_produced = gen_ids[prompt_len:]
             response_text = tokenizer.decode(new_tokens_produced, skip_special_tokens=True).strip()
             all_responses.append(f"PERGUNTA {q_idx}: {response_text}")
 
@@ -1468,29 +1489,29 @@ def run_single_prompt(model, tokenizer, total_max_length, chat_buffer_size, init
     from transformers import TextStreamer
     streamer = TextStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
 
-    with torch.no_grad():
-        generate_outputs = model.generate(
-            input_ids=input_ids,
-            past_key_values=past_key_values,
-            attention_mask=attention_mask,
-            position_ids=position_ids,
-            max_new_tokens=max_new_tokens,
-            do_sample=(temp > 0),
-            temperature=temp,
-            top_k=top_k,
-            top_p=top_p,
-            repetition_penalty=repetition_penalty,
-            pad_token_id=tokenizer.eos_token_id,
-            eos_token_id=tokenizer.eos_token_id,
-            use_cache=True,
-            stopping_criteria=stopping_criteria,
-            streamer=streamer,
-            return_dict_in_generate=True
-        )
+    generate_outputs, prompt_len = _generate_with_cache(
+        model,
+        input_ids,
+        past_key_values,
+        attention_mask,
+        position_ids,
+        max_new_tokens=max_new_tokens,
+        do_sample=(temp > 0),
+        temperature=temp,
+        top_k=top_k,
+        top_p=top_p,
+        repetition_penalty=repetition_penalty,
+        pad_token_id=tokenizer.eos_token_id,
+        eos_token_id=tokenizer.eos_token_id,
+        use_cache=True,
+        stopping_criteria=stopping_criteria,
+        streamer=streamer,
+        return_dict_in_generate=True
+    )
 
     # Extract response text
     gen_ids = generate_outputs.sequences[0]
-    new_tokens_produced = gen_ids[input_ids.shape[1]:]
+    new_tokens_produced = gen_ids[prompt_len:]
     response_text = tokenizer.decode(new_tokens_produced, skip_special_tokens=True).strip()
     
     # Sanitization
