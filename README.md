@@ -6,6 +6,9 @@
 
 This repository contains the official implementation of **RIS-Kernel**, a systems-level sparse attention inference engine that runs massive context windows (64k+ tokens) on commodity, unaccelerated CPU hardware.
 
+> [!IMPORTANT]
+> **Update Notice (Dec 2026):** If you cloned this repository earlier and are experiencing hallucinations or `cache_position` errors with newer `transformers` (`>= 5.0`), please run `git pull` and reinstall the dependencies (`pip install -r code/scripts/requirements-cpu.txt` or `requirements-gpu.txt`, which now pin `transformers==4.46.3` alongside runtime compatibility for `transformers >= 5.0`).
+
 ---
 
 ## 📖 Abstract
